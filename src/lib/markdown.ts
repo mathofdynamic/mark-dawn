@@ -6,6 +6,42 @@ marked.setOptions({
   breaks: false,
 })
 
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+}
+
+// Standard HTML tags that are safe to render as real elements.
+// Anything else (React components like <Button>, custom elements like
+// <my-widget>) is written as prose and must be shown literally — otherwise
+// the browser interprets e.g. <Button> as a real <button> element, which
+// renders with a default background and swallows the text after it.
+const ALLOWED_TAGS = new Set([
+  'a', 'abbr', 'b', 'br', 'code', 'del', 'details', 'div', 'em', 'hr',
+  'i', 'img', 'ins', 'kbd', 'li', 'mark', 'ol', 'p', 'pre', 'q', 's',
+  'samp', 'small', 'span', 'strong', 'sub', 'summary', 'sup', 'table',
+  'tbody', 'td', 'tfoot', 'th', 'thead', 'tr', 'u', 'ul',
+  'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote', 'figure', 'figcaption',
+])
+
+// Escape raw HTML whose tag name is not a standard, allow-listed element,
+// so React/component-style tags written in prose render as literal text.
+marked.use({
+  renderer: {
+    html(token: any) {
+      const text: string = typeof token === 'string' ? token : token.text
+      const match = /^<\/?\s*([a-zA-Z][a-zA-Z0-9-]*)/.exec(text)
+      const tag = match?.[1]?.toLowerCase()
+      if (!tag || !ALLOWED_TAGS.has(tag)) {
+        return escapeHtml(text)
+      }
+      return text
+    },
+  },
+})
+
 /**
  * Render markdown to HTML with data-line attributes on block elements
  * for line-based scroll synchronization.

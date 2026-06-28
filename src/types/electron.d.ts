@@ -11,6 +11,8 @@ export interface ElectronAPI {
   getSystemTheme: () => Promise<boolean>
   setThemeSource: (source: 'dark' | 'light' | 'system') => Promise<void>
   registerFileAssociation: () => Promise<void>
+  loadSettings: () => Promise<Record<string, unknown>>
+  saveSettings: (data: object) => Promise<void>
   onMenuAction: (callback: (action: string) => void) => () => void
   onThemeChanged: (callback: (isDark: boolean) => void) => () => void
   onFileOpened: (callback: (filePath: string) => void) => () => void

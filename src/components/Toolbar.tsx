@@ -48,6 +48,8 @@ interface ToolbarProps {
   onRtlToggle: () => void
   onScrollLinkToggle: () => void
   onThemeToggle: () => void
+  hasFile: boolean
+  onReload: () => void
 }
 
 export default function Toolbar({
@@ -59,6 +61,7 @@ export default function Toolbar({
   onBulletList, onNumberList, onQuote,
   onRule, onTable,
   onFontFamilyChange, onFontSizeChange, onRtlToggle, onScrollLinkToggle, onThemeToggle,
+  hasFile, onReload,
 }: ToolbarProps) {
   const [systemFonts, setSystemFonts] = useState<string[]>(FALLBACK_FONTS)
 
@@ -145,6 +148,15 @@ export default function Toolbar({
             <option key={s} value={s}>{s}px</option>
           ))}
         </select>
+
+        <button
+          className="tb-btn"
+          onClick={onReload}
+          disabled={!hasFile}
+          title="Reload file from disk"
+        >
+          ↺
+        </button>
 
         <button
           className={`tb-btn tb-toggle ${scrollLinked ? 'tb-active' : ''}`}

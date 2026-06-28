@@ -18,8 +18,14 @@ export default function App() {
   scrollLinkedRef.current = scrollLinked
   const scrollSourceRef = useRef<'editor' | 'preview' | null>(null)
   const scrollTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const currentScrollLineRef = useRef(1)
+
+  // ── Settings persistence ──
+  const settingsLoadedRef = useRef(false)
+  const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const handleEditorScroll = useCallback((topLine: number) => {
+    currentScrollLineRef.current = topLine
     if (!scrollLinkedRef.current) return
     if (scrollSourceRef.current === 'preview') return
     scrollSourceRef.current = 'editor'
@@ -72,6 +78,32 @@ export default function App() {
       setPreviewHtml(renderMarkdown(text))
     }, 280)
   }, [])
+
+  // ── Load settings on mount ──
+  useEffect(() => {
+    window.electronAPI.loadSettings().then((saved) => {
+      const s = saved as any
+      if (s.fontFamily !== undefined) setFontFamily(s.fontFamily)
+      if (s.fontSize !== undefined) setFontSize(s.fontSize)
+      if (s.isRtl !== undefined) setIsRtl(s.isRtl)
+      if (s.wordWrap !== undefined) setWordWrap(s.wordWrap)
+      if (s.showLineNumbers !== undefined) setShowLineNumbers(s.showLineNumbers)
+      if (s.scrollLinked !== undefined) setScrollLinked(s.scrollLinked)
+      if (s.isDark === true) forceDark()
+      else if (s.isDark === false) forceLight()
+      settingsLoadedRef.current = true
+    })
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // ── Save settings on change (debounced) ──
+  useEffect(() => {
+    if (!settingsLoadedRef.current) return
+    if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
+    saveTimerRef.current = setTimeout(() => {
+      window.electronAPI.saveSettings({ isDark, fontFamily, fontSize, isRtl, wordWrap, showLineNumbers, scrollLinked })
+    }, 300)
+  }, [isDark, fontFamily, fontSize, isRtl, wordWrap, showLineNumbers, scrollLinked])
 
   // ── Content change handler ──
   const handleContentChange = useCallback((newContent: string) => {
@@ -264,6 +296,21 @@ export default function App() {
     }
   }, [previewVisible])
 
+  // ── Reload file from disk ──
+  const handleReload = useCallback(async () => {
+    if (!filePathRef.current) return
+    const savedLine = currentScrollLineRef.current
+    const newContent = await window.electronAPI.readFile(filePathRef.current)
+    editorRef.current?.setContent(newContent)
+    setContent(newContent)
+    setIsModified(false)
+    setPreviewHtml(renderMarkdown(newContent))
+    setTimeout(() => {
+      editorRef.current?.scrollToLine(savedLine)
+      previewRef.current?.scrollToLine(savedLine)
+    }, 80)
+  }, [])
+
   // ── Toolbar callbacks ──
   const onBold = () => editorRef.current?.insertWrap('**', '**', 'bold text')
   const onItalic = () => editorRef.current?.insertWrap('*', '*', 'italic text')
@@ -318,6 +365,8 @@ export default function App() {
         onRtlToggle={() => setIsRtl(v => !v)}
         onScrollLinkToggle={() => setScrollLinked(v => !v)}
         onThemeToggle={handleThemeToggle}
+        hasFile={filePath !== null}
+        onReload={handleReload}
       />
 
       <div className="content-area">

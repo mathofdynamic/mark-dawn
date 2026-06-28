@@ -25,6 +25,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // File association
   registerFileAssociation: () => ipcRenderer.invoke('file-association:register'),
 
+  // Settings persistence
+  loadSettings: () => ipcRenderer.invoke('settings:load'),
+  saveSettings: (data: object) => ipcRenderer.invoke('settings:save', data),
+
   // Event listeners
   onMenuAction: (callback: (action: string) => void) => {
     const handler = (_event: any, action: string) => callback(action)

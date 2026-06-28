@@ -148,6 +148,20 @@ ipcMain.handle('file:save', async (_e, filePath: string, content: string) => {
   writeFileSync(filePath, content, 'utf-8')
 })
 
+ipcMain.handle('settings:load', () => {
+  const settingsPath = join(app.getPath('userData'), 'settings.json')
+  try {
+    return JSON.parse(readFileSync(settingsPath, 'utf-8'))
+  } catch {
+    return {}
+  }
+})
+
+ipcMain.handle('settings:save', (_e, data: object) => {
+  const settingsPath = join(app.getPath('userData'), 'settings.json')
+  writeFileSync(settingsPath, JSON.stringify(data, null, 2), 'utf-8')
+})
+
 ipcMain.handle('dialog:confirm-discard', async () => {
   const result = await dialog.showMessageBox(win!, {
     type: 'warning',
