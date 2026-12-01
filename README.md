@@ -2,91 +2,65 @@
 
 # mark-dawn
 
-> I always hated opening markdown files in VS Code or Cursor or whatever bloated editor just to read a `.md` file. Like, why do I need a whole IDE for that? So I tried to build a separate app that respects us more when it comes to these `.md` files.
->
-> It was made by me (a guy who doesn't fully know what he's doing) and AI. This is pure AI slop-sluppy-shit-show and I'm sorry for the app, but it works for me so maybe it works for you too.
->
-> Give it a try. Or don't. Probably better not to look at the code. If it works, let it work. If it doesn't, report it to Claude Code or something, idk, that's how I do it. Sorry again for the app.
-
----
-
-## What is this thing?
-
-**mark-dawn** is a fast, minimal Markdown editor and viewer for Windows. Split-pane, live preview, dark/light theme, RTL support, the whole deal. It opens `.md` files and makes them look nice. That's it. That's the app.
-
-<p align="center">
-  <img src="logo.png" alt="mark-dawn logo" width="128" />
-</p>
+mark-dawn is a small desktop app for writing and reading Markdown. The current app is a native Rust rewrite with a split editor and live preview.
 
 ## Features
 
-- **Split-pane editor** — write on the left, see the rendered result on the right
-- **Live preview** — updates as you type (with a small debounce so your CPU doesn't cry)
-- **Dark & Light themes** — toggle from the toolbar, follows your system theme by default
-- **RTL support** — full right-to-left text support for Farsi, Arabic, Hebrew, etc.
-- **Scroll sync** — editor and preview scroll together, with a button to unlink them if you want
-- **System fonts** — pick any font installed on your system, not just the usual suspects
-- **Adjustable font size** — from 10px to 32px, your eyes will thank you
-- **Syntax highlighting** — in the editor, because raw markdown deserves colors too
-- **Word wrap & line numbers** — toggleable from the View menu
-- **Toolbar** — bold, italic, headings, links, images, code blocks, tables, lists, quotes, horizontal rules
-- **Keyboard shortcuts** — Ctrl+S, Ctrl+O, Ctrl+N, Ctrl+Z, Ctrl+Y, Ctrl+F... you know the drill
-- **Drag & drop** — drop a `.md` file on the window and it opens
-- **File association** — installer registers itself as the default app for `.md` files
-- **Focus mode** — F11 for distraction-free writing
-- **Word count & cursor position** — in the status bar, because why not
+- Live Markdown preview with headings, links, lists, tables, quotes, code, and images
+- Write, Split, and Read views with a resizable divider in Split
+- Settings (`Ctrl+,`) for interface language and font, theme contrast, popup opacity and blur, and editor preferences
+- 19 preset palettes, a system theme, and a custom theme with editable colors
+- English and Persian interface options, plus right-to-left document editing and preview
+- SOLO mode for editing plain paragraphs, headings, and list items in the rendered document
+- New, open, save, save as, drag and drop, and opening a file from the command line
+- Formatting toolbar, Find & Replace, document outline, command palette, and linked scrolling
+- Markdown table insertion and spreadsheet paste, smart lists, footnotes, table of contents, and HTML export
+- System font selection and adjustable text size
+- Optional `.md` and `.markdown` file association on Windows
 
-## Installation
+## Run and build
 
-### Download the installer
+Install the stable Rust toolchain, then run the app from the repository root:
 
-Grab the latest `mark-dawn Setup X.X.X.exe` from the [Releases](../../releases) page and run it. That's it. It will:
-
-- Install mark-dawn on your system
-- Set itself as the default app for `.md` and `.markdown` files
-- Add the app icon to all your markdown files in Explorer
-
-### Build from source
-
-If you're brave enough to look at the code (I warned you):
-
-```bash
-git clone https://github.com/mathofdynamic/mark-dawn.git
-cd mark-dawn
-npm install
-npm run dev       # run in development mode
-npm run dist      # build the installer
+```sh
+cargo run
 ```
 
-## Tech Stack
+Open a Markdown file on launch:
 
-Because someone will ask:
+```sh
+cargo run -- path/to/document.md
+```
+
+Build an optimized binary:
+
+```sh
+cargo build --release
+```
+
+On Windows, the executable is `target/release/mark-dawn.exe`.
+
+## Windows installer and updates
+
+Build the installable setup file with:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\packaging\build-installer.ps1
+```
+
+The versioned installer is written to `artifacts/windows/mark-dawn-Setup-<version>.exe`. It upgrades the existing mark-dawn installation in its current folder, including the earlier Electron install, and creates Start menu and desktop shortcuts. It leaves user documents and settings outside the install folder untouched. For each release, bump the version in `Cargo.toml`, run the same command, and distribute the new setup file. The installer identity and upgrade location stay stable across releases.
+
+## Tech stack
 
 | Layer | Technology |
-|-------|-----------|
-| Shell | Electron |
-| UI | React 18 |
-| Editor | CodeMirror 6 |
-| Markdown | marked (GFM) |
-| Build | Vite + vite-plugin-electron |
-| Installer | electron-builder (NSIS) |
-| Language | TypeScript |
-| Styling | Pure CSS (no frameworks, we're not animals) |
+| --- | --- |
+| Language | Rust |
+| Desktop UI | eframe and egui |
+| Markdown parser | pulldown-cmark |
+| File dialogs | rfd |
 
-## Screenshots
-
-*Coming soon, or just install it and see for yourself.*
-
-## Contributing
-
-Look, I'm not going to pretend this is a serious open-source project with contribution guidelines and a code of conduct. If you want to fix something, open a PR. If you want to add something, open a PR. If you want to tell me the code is bad, I already know, but open an issue anyway.
+The repository also retains the earlier Electron and React implementation and its packaged build under `electron/`, `src/*.tsx`, and `dist/` for reference and local comparison. Cargo is the build and launch path for the current app.
 
 ## License
 
-MIT License. Do whatever you want with it. I'm not responsible for anything.
-
----
-
-<p align="center">
-  <sub>Built with questionable decisions, mass amounts of AI, and an unreasonable hatred for opening VS Code just to read a README.</sub>
-</p>
+MIT
