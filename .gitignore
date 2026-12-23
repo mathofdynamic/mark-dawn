@@ -12,9 +12,12 @@ vendor/**/.cargo-ok
 # Temp/test files
 logo-square.png
 *.ps1
+!/.github/*.ps1
 !/packaging/*.ps1
 test-*.png
 typing-*.png
 final-*.png
 screenshot*.png
 test-file.md
+
+src-tauri/gen/

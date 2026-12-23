@@ -1,41 +1,58 @@
-/* ── Editor container ── */
-.editor-container {
-  flex: 1;
-  min-width: 0;
-  min-height: 0;
-  overflow: hidden;
-}
+.editor { flex: 1; min-height: 0; }
+.cm-editor { height: 100%; } .cm-editor.cm-focused { outline: none !important; }
+.cm-editor .cm-scroller { font-family: var(--mono); font-size: calc(var(--size) * 0.92); line-height: 1.75; font-variant-ligatures: none; }
+.editor[data-font='sans'] .cm-scroller { font-family: var(--ui); font-size: var(--size); }
+.cm-editor .cm-content { max-width: var(--measure); margin: 0 auto; padding: 72px 32px 40vh; caret-color: var(--accent); }
+[data-mode='split'] .cm-content { padding-inline: 24px; } [data-mode='split'] .cm-content { max-width: none; }
+.cm-editor .cm-content:focus-visible { outline: none; }
+.cm-editor .cm-line { padding: 0; }
+.cm-line[dir='rtl'] { text-align: right; font-family: Vazirmatn, 'JetBrains Mono Variable', monospace; line-height: 1.95; }
+.cm-line[dir='ltr'] { text-align: left; }
+.cm-editor .cm-activeLine { background: none; } .cm-editor.mark-line.cm-focused .cm-activeLine { background: var(--hover); border-radius: 6px; box-shadow: -8px 0 0 var(--hover), 8px 0 0 var(--hover); }
+.cm-editor .cm-cursor { border-left: 2px solid var(--accent); margin-left: -1px; }
+.cm-editor .cm-selectionBackground, .cm-editor.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground { background: var(--select) !important; }
+.cm-editor .cm-gutters { background: none; border: 0; color: var(--faint); font: 0.8em var(--mono); padding-inline-start: 10px; user-select: none; }
+.cm-editor .cm-activeLineGutter { background: none; color: var(--ink); }
+.cm-editor .cm-placeholder { color: var(--faint); }
+.hit { background: var(--hit); border-radius: 2px; } .hit.now { background: var(--hit-now); color: #14151d; } .hit.now * { color: inherit; }
 
-.editor-container .cm-editor {
-  height: 100%;
-  outline: none;
-}
+.tk-h1 { font-size: 1.4em; font-weight: 700; } .tk-h2 { font-size: 1.2em; font-weight: 700; } .tk-h3 { font-weight: 700; }
+.tk-strong { font-weight: 700; } .tk-em { font-style: italic; } .tk-strike { text-decoration: line-through; color: var(--faint); }
+.tk-mark { color: var(--faint); font-weight: 400; } .tk-quote { color: var(--soft); } .tk-link { color: var(--accent); }
+.cm-editor .tk-mono { font-family: var(--mono); }
+.tk-key { color: var(--key); } .tk-str { color: var(--str); } .tk-num { color: var(--num); } .tk-com { color: var(--faint); } .tk-fn { color: var(--fn); } .tk-type { color: var(--type); } .tk-prop { color: var(--fn); }
 
-.editor-container .cm-scroller {
-  overflow: auto;
-  padding: 4px 0;
-}
+.own-dir { unicode-bidi: isolate; }
 
-.editor-container .cm-content {
-  padding: 0 8px;
-}
+/* Writing in the formatted page: same measure, fonts and sizes as reading */
+.live .cm-scroller { font-family: var(--read-ltr); font-size: var(--size); line-height: var(--leading); }
+.live .cm-content { max-width: var(--measure); padding: 76px 32px 40vh; }
+.live .cm-line { font-family: var(--read-ltr); }
+.live .cm-line[dir='rtl'] { font-family: var(--read-rtl); line-height: calc(var(--leading) + 0.2); }
+.live :is(.tk-h1, .tk-h2, .tk-h3) { font-size: 1em; }
+.live :is(.lv-h1, .lv-h2, .lv-h3, .lv-h4, .lv-h5, .lv-h6) { font-weight: 680; line-height: 1.35; letter-spacing: -0.015em; }
+.live [dir='rtl']:is(.lv-h1, .lv-h2, .lv-h3, .lv-h4, .lv-h5, .lv-h6) { line-height: 1.6; letter-spacing: 0; }
+.live .lv-h1 { font-size: 2em; } .live .lv-h2 { font-size: 1.45em; } .live .lv-h3 { font-size: 1.18em; }
+.live :is(.lv-h1, .lv-h2, .lv-h3) .tk-mark { font-size: 0.7em; }
+.live .cm-line.lv-item { padding-inline-start: calc(1.6em + var(--depth) * 1.6em); text-indent: -1.6em; }
+.lv-mark { display: inline-block; width: 1.6em; text-indent: 0; color: var(--faint); text-align: start; }
+.lv-mark.bullet { padding-inline-start: 0.35em; }
+.lv-box { appearance: none; position: relative; width: 1.1em; height: 1.1em; margin: 0; vertical-align: -0.18em; border: 1.5px solid var(--faint); border-radius: 0.3em; font-size: 1em; }
+.lv-box::before { content: ''; position: absolute; inset: -9px; }
+.lv-box:checked { border-color: var(--accent); background: var(--accent); }
+.lv-box:checked::after { content: ''; display: block; width: 0.32em; height: 0.6em; margin: 0.08em auto 0; border: solid var(--on-accent); border-width: 0 0.14em 0.14em 0; transform: rotate(42deg); }
+.live .cm-line.lv-quote { border-inline-start: 3px solid var(--amber); padding-inline-start: 1.15em; color: var(--soft); }
+.live .lv-inline { font-family: var(--mono); font-size: 0.86em; background: var(--code); border-radius: 5px; padding: 0.16em 0.35em; unicode-bidi: isolate; direction: ltr; }
+.live .cm-line.lv-code, .live .cm-line.lv-table { font-family: var(--mono); font-size: 0.86em; line-height: 1.65; }
+.live .cm-line.lv-code { background: var(--code); padding-inline: 20px; }
+.live .lv-code.first { border-radius: 10px 10px 0 0; padding-top: 6px; } .live .lv-code.last { border-radius: 0 0 10px 10px; padding-bottom: 6px; }
+.lv-picture { display: block; text-indent: 0; }
+.lv-image { display: block; max-width: 100%; max-height: 70vh; border-radius: 8px; margin: 4px 0; }
+.lv-missing { display: inline-block; padding: 0.4em 0.9em; border: 1px dashed var(--faint); border-radius: 8px; color: var(--faint); font-size: 0.86em; }
+.lv-rule { display: inline-block; width: 100%; height: 1px; background: var(--line); vertical-align: middle; }
+.live .tk-link { text-decoration: underline; text-decoration-color: color-mix(in oklab, var(--accent) 38%, transparent); text-underline-offset: 0.22em; }
+.cm-line[dir='rtl'] .tk-em { font-style: normal; text-decoration: underline; text-decoration-color: var(--amber); text-underline-offset: 0.35em; }
 
-/* Scrollbar styling */
-.editor-container .cm-scroller::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
-
-.editor-container .cm-scroller::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-[data-theme="dark"] .editor-container .cm-scroller::-webkit-scrollbar-thumb {
-  background: #3C3C3C;
-  border-radius: 4px;
-}
-
-[data-theme="light"] .editor-container .cm-scroller::-webkit-scrollbar-thumb {
-  background: #DCDCDC;
-  border-radius: 4px;
-}
+.cm-editor .cm-tooltip.selbar { border: 0; z-index: 8; }
+.cm-editor .cm-tooltip.selbar { display: flex; gap: 1px; margin-bottom: 6px; padding: 4px; border-radius: 11px; }
+@media (max-width: 719px) { .live .cm-content { padding: 72px 20px 40vh !important; } }

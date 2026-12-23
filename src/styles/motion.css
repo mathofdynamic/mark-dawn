@@ -1,0 +1,113 @@
+/* One set of timings for the whole app. Settings > Animations switches between them. */
+:root {
+  --fast: 130ms; --base: 220ms; --slow: 340ms; --move: 1;
+  --out: cubic-bezier(0.16, 1, 0.3, 1);
+  --in: cubic-bezier(0.5, 0, 0.8, 0.4);
+  --spring: linear(0, 0.009, 0.035 2.1%, 0.141 4.4%, 0.723 12.9%, 0.938 16.7%, 1.017 20.5%, 1.057 24.7%, 1.061 28.9%, 1.013 43.3%, 0.997 58%, 1);
+}
+[data-motion='gentle'] { --fast: 100ms; --base: 160ms; --slow: 220ms; --move: 0; --spring: ease-out; }
+[data-motion='off'] { --fast: 0ms; --base: 0ms; --slow: 0ms; --move: 0; }
+[data-motion='off'] *, [data-motion='off'] ::before, [data-motion='off'] ::after { animation: none !important; transition: none !important; }
+
+@keyframes fade-in { from { opacity: 0; } }
+@keyframes fade-out { to { opacity: 0; } }
+@keyframes rise { from { opacity: 0; translate: 0 calc(14px * var(--move)); } }
+@keyframes drop { from { opacity: 0; translate: 0 calc(-14px * var(--move)); } }
+@keyframes from-start { from { opacity: 0; translate: calc(-22px * var(--move)) 0; } }
+@keyframes from-end { from { opacity: 0; translate: calc(22px * var(--move)) 0; } }
+@keyframes pop { from { opacity: 0; scale: calc(1 - 0.06 * var(--move)); } }
+@keyframes unpop { to { opacity: 0; scale: calc(1 - 0.03 * var(--move)); } }
+
+/* Buttons answer the finger */
+button, .switch, input, select { transition: background-color var(--fast), color var(--fast), box-shadow var(--fast), opacity var(--fast), scale var(--base) var(--spring), translate var(--base) var(--spring); }
+:is(.btn, .tool, .looks button, .accents button):active:not(:disabled) { scale: calc(1 - 0.05 * var(--move)); }
+.row:active, .item:active, .choice:active { scale: calc(1 - 0.012 * var(--move)); }
+
+/* Leaving parts never catch a click */
+.closing { pointer-events: none; }
+
+/* Page changes: another tab, another view, another theme */
+[data-swap] .stage { view-transition-name: stage; }
+[data-swap] .topwrap { view-transition-name: top; }
+[data-swap] .statuswrap { view-transition-name: status; }
+::view-transition { pointer-events: none; }
+::view-transition-group(*) { animation-duration: var(--slow); animation-timing-function: var(--out); }
+::view-transition-old(*), ::view-transition-new(*) { animation-duration: var(--slow); animation-timing-function: var(--out); height: 100%; width: 100%; object-fit: cover; object-position: top; }
+@keyframes page-in { from { opacity: 0; scale: calc(1 - 0.018 * var(--move)); filter: blur(calc(6px * var(--move))); } }
+@keyframes page-out { to { opacity: 0; scale: calc(1 + 0.012 * var(--move)); filter: blur(calc(6px * var(--move))); } }
+@keyframes next-in { from { opacity: 0; translate: calc(46px * var(--move)) 0; } }
+@keyframes next-out { to { opacity: 0; translate: calc(-46px * var(--move)) 0; } }
+@keyframes back-in { from { opacity: 0; translate: calc(-46px * var(--move)) 0; } }
+@keyframes back-out { to { opacity: 0; translate: calc(46px * var(--move)) 0; } }
+[data-swap='mode']::view-transition-old(stage) { animation-name: page-out; }
+[data-swap='mode']::view-transition-new(stage) { animation-name: page-in; }
+[data-swap='next'][dir='ltr']::view-transition-old(stage), [data-swap='back'][dir='rtl']::view-transition-old(stage) { animation-name: next-out; }
+[data-swap='next'][dir='ltr']::view-transition-new(stage), [data-swap='back'][dir='rtl']::view-transition-new(stage) { animation-name: next-in; }
+[data-swap='back'][dir='ltr']::view-transition-old(stage), [data-swap='next'][dir='rtl']::view-transition-old(stage) { animation-name: back-out; }
+[data-swap='back'][dir='ltr']::view-transition-new(stage), [data-swap='next'][dir='rtl']::view-transition-new(stage) { animation-name: back-in; }
+/* Only the page moves; the frame around it holds still */
+[data-swap]:not([data-swap='theme'])::view-transition-old(root), [data-swap]:not([data-swap='theme'])::view-transition-old(top), [data-swap]:not([data-swap='theme'])::view-transition-old(status) { display: none; }
+[data-swap]:not([data-swap='theme'])::view-transition-new(root), [data-swap]:not([data-swap='theme'])::view-transition-new(top), [data-swap]:not([data-swap='theme'])::view-transition-new(status) { animation: none; }
+
+/* Frame */
+:is(.topwrap, .body, .statuswrap) { transition: filter var(--slow) var(--out); }
+.topwrap { animation: drop var(--slow) var(--out); }
+.topwrap.closing { animation: top-away var(--base) var(--in) forwards; }
+@keyframes top-away { to { opacity: 0; margin-top: calc(-48px * var(--move)); } }
+.statuswrap { animation: rise var(--slow) var(--out); }
+.statuswrap.closing { animation: fade-out var(--base) forwards; }
+.side { animation: side-in var(--slow) var(--out); }
+.side.closing { animation: side-in 260ms var(--out) reverse forwards; }
+@keyframes side-in { from { margin-inline-start: calc(-1 * var(--side) * var(--move)); opacity: 0; } }
+.scrim { animation: fade-in var(--base); } .scrim.closing { animation: fade-out var(--base) forwards; }
+.tab { animation: tab-in var(--slow) var(--out); }
+@keyframes tab-in { from { opacity: 0; max-width: 0; min-width: 0; scale: calc(1 - 0.1 * var(--move)); } }
+.tabclose i, .tabclose .icon { transition: opacity var(--fast), scale var(--base) var(--spring); }
+
+/* Entrances */
+.enter-up { animation: rise var(--slow) var(--out); } .enter-down { animation: drop var(--slow) var(--out); } .enter-fade { animation: fade-in var(--base); }
+.enter-start { animation: from-start var(--slow) var(--out); } .enter-end { animation: from-end var(--slow) var(--out); }
+[dir='rtl'] .enter-start { animation-name: from-end; } [dir='rtl'] .enter-end { animation-name: from-start; }
+.prose.arrive > .block { animation: rise 460ms var(--out) backwards; }
+.prose.arrive > .block:nth-child(1) { animation-delay: 0ms; } .prose.arrive > .block:nth-child(2) { animation-delay: calc(35ms * var(--move)); } .prose.arrive > .block:nth-child(3) { animation-delay: calc(70ms * var(--move)); }
+.prose.arrive > .block:nth-child(4) { animation-delay: calc(100ms * var(--move)); } .prose.arrive > .block:nth-child(5) { animation-delay: calc(125ms * var(--move)); } .prose.arrive > .block:nth-child(n + 6) { animation-delay: calc(145ms * var(--move)); }
+.prose.arrive > .block:nth-child(n + 14) { animation: none; }
+.format { animation: drop 420ms var(--spring) backwards 60ms; }
+.hello > * { animation: rise 620ms var(--out) backwards; }
+.hello > :nth-child(2) { animation-delay: calc(50ms * var(--move)); } .hello > :nth-child(3) { animation-delay: calc(100ms * var(--move)); } .hello > :nth-child(4) { animation-delay: calc(150ms * var(--move)); } .hello > :nth-child(n + 5) { animation-delay: calc(200ms * var(--move)); }
+.dawn { animation: sunrise 1.5s var(--out) backwards; }
+@keyframes sunrise { from { opacity: 0; translate: 0 calc(34% * var(--move)); } }
+
+/* Floating parts */
+.menu { transform-origin: top right; animation: pop 260ms var(--out); } [dir='rtl'] .menu { transform-origin: top left; }
+.menu.closing { animation: unpop 140ms forwards; }
+.find { animation: drop 320ms var(--spring); } .find.closing { animation: find-out var(--base) var(--in) forwards; }
+@keyframes find-out { to { opacity: 0; translate: 0 calc(-12px * var(--move)); } }
+.toast, .notice { animation: toast-in 420ms var(--spring); } .toast.closing, .notice.closing { animation: toast-out var(--base) var(--in) forwards; }
+@keyframes toast-in { from { opacity: 0; translate: -50% calc(24px * var(--move)); scale: calc(1 - 0.06 * var(--move)); } }
+@keyframes toast-out { to { opacity: 0; translate: -50% calc(14px * var(--move)); } }
+.dropzone { animation: pop var(--base) var(--out); } .dropzone.closing { animation: unpop var(--base) forwards; }
+.selbar { animation: pop 200ms var(--out); transform-origin: bottom; }
+.fold { display: grid; grid-template-rows: 1fr; animation: fold var(--slow) var(--out); } .fold > div { overflow: hidden; min-height: 0; }
+.fold.closing { animation: fold 200ms var(--out) reverse forwards; }
+@keyframes fold { from { grid-template-rows: 0fr; opacity: 0; } }
+
+dialog { opacity: 0; scale: calc(1 - 0.03 * var(--move)); transition: opacity 180ms, scale 180ms var(--in), display 200ms allow-discrete, overlay 200ms allow-discrete; }
+dialog[open] { opacity: 1; scale: 1; transition: opacity var(--base), scale 380ms var(--spring), display 380ms allow-discrete, overlay 380ms allow-discrete; }
+@starting-style { dialog[open] { opacity: 0; scale: calc(1 - 0.07 * var(--move)); } }
+dialog::backdrop { opacity: 0; transition: opacity var(--base), display 200ms allow-discrete, overlay 200ms allow-discrete; }
+dialog[open]::backdrop { opacity: 1; }
+@starting-style { dialog[open]::backdrop { opacity: 0; } }
+
+/* Things that slide to where they belong */
+.seg .thumb { transition: none; } .seg.live .thumb { transition: left 360ms var(--spring), width 360ms var(--spring), background-color var(--base); }
+.outline .marker { transition: top 300ms var(--out), height 300ms var(--out); }
+.prose, .cm-editor .cm-content { transition: max-width 420ms var(--out); } .prose.long { transition: none; }
+.switch::after { transition: translate 300ms var(--spring), width var(--base), background-color var(--fast); }
+.row > .icon { transition: rotate var(--base) var(--out); }
+.prose .task input, .lv-box { transition: background-color var(--fast), border-color var(--fast), scale var(--base) var(--spring); }
+:is(.prose .task input, .lv-box):active { scale: calc(1 - 0.15 * var(--move)); }
+:is(.prose .task input, .lv-box):checked::after { animation: tick 240ms var(--spring); }
+@keyframes tick { from { opacity: 0; scale: 0.3; } }
+.copy { transition: opacity var(--fast), background-color var(--fast); }
+.flash > * { animation: flash 1.5s ease-out; }

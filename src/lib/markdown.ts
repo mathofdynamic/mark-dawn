@@ -1,240 +1,220 @@
-import { marked } from 'marked'
+import MarkdownIt from 'markdown-it'
+import footnote from 'markdown-it-footnote'
+import DOMPurify from 'dompurify'
+import { detectDir, type Dir, type DirMode } from './direction'
 
-// Configure marked with GFM
-marked.setOptions({
-  gfm: true,
-  breaks: false,
-})
+type Token = ReturnType<InstanceType<typeof MarkdownIt>['parse']>[number]
+type Env = Record<string, unknown>
 
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
+export interface Block {
+  /** Unsanitised: call clean() before use. Position-independent, so unchanged blocks can keep their DOM nodes. */
+  html: string
+  /** Zero-based source line where the block starts. */
+  line: number
+}
+export interface Heading {
+  level: number
+  text: string
+  line: number
+  id: string
+  dir: Dir
+}
+export interface Rendered {
+  blocks: Block[]
+  headings: Heading[]
 }
 
-// Standard HTML tags that are safe to render as real elements.
-// Anything else (React components like <Button>, custom elements like
-// <my-widget>) is written as prose and must be shown literally — otherwise
-// the browser interprets e.g. <Button> as a real <button> element, which
-// renders with a default background and swallows the text after it.
-const ALLOWED_TAGS = new Set([
-  'a', 'abbr', 'b', 'br', 'code', 'del', 'details', 'div', 'em', 'hr',
-  'i', 'img', 'ins', 'kbd', 'li', 'mark', 'ol', 'p', 'pre', 'q', 's',
-  'samp', 'small', 'span', 'strong', 'sub', 'summary', 'sup', 'table',
-  'tbody', 'td', 'tfoot', 'th', 'thead', 'tr', 'u', 'ul',
-  'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'blockquote', 'figure', 'figcaption',
-])
+// Raw HTML that READMEs really use. Anything else, such as <Button> written in
+// prose, is shown literally instead of becoming a live element.
+const TAGS = new Set(
+  ('a abbr b br caption center code dd del details div dl dt em figcaption figure h1 h2 h3 h4 h5 h6 hr i img ins kbd li ' +
+    'mark ol p picture pre q s samp small source span strong sub summary sup table tbody td tfoot th thead tr u ul blockquote').split(' '),
+)
+const knownTag = (html: string) => {
+  const tag = /^\s*<\/?\s*([a-zA-Z][\w-]*)/.exec(html)?.[1]
+  return html.trimStart().startsWith('<!--') || (!!tag && TAGS.has(tag))
+}
 
-// Escape raw HTML whose tag name is not a standard, allow-listed element,
-// so React/component-style tags written in prose render as literal text.
-marked.use({
-  renderer: {
-    html(token: any) {
-      const text: string = typeof token === 'string' ? token : token.text
-      const match = /^<\/?\s*([a-zA-Z][a-zA-Z0-9-]*)/.exec(text)
-      const tag = match?.[1]?.toLowerCase()
-      if (!tag || !ALLOWED_TAGS.has(tag)) {
-        return escapeHtml(text)
+const md = new MarkdownIt({ html: true, linkify: true, breaks: false }).use(footnote)
+md.linkify.set({ fuzzyLink: false, fuzzyEmail: false })
+const esc = md.utils.escapeHtml
+
+md.renderer.rules.html_block = md.renderer.rules.html_inline = (tokens, i) => {
+  const raw = tokens[i].content
+  return knownTag(raw) ? raw : esc(raw)
+}
+md.renderer.rules.fence = (tokens, i, _o, _e, self) => {
+  const token = tokens[i]
+  const lang = token.info.trim().split(/\s+/)[0] ?? ''
+  token.attrSet('class', 'code')
+  token.attrSet('data-lang', lang)
+  return `<pre${self.renderAttrs(token)} dir="ltr"><code>${esc(token.content)}</code></pre>\n`
+}
+md.renderer.rules.code_block = (tokens, i, _o, _e, self) =>
+  `<pre class="code"${self.renderAttrs(tokens[i])} dir="ltr"><code>${esc(tokens[i].content)}</code></pre>\n`
+md.renderer.rules.table_open = (tokens, i, _o, _e, self) =>
+  `<div class="table"${self.renderAttrs(tokens[i])}><table>`
+md.renderer.rules.table_close = () => '</table></div>\n'
+// Footnotes carry their own numbering; the default "[1]" adds bracket noise that bidi mirrors.
+md.renderer.rules.footnote_caption = (tokens, i) => {
+  const { id, subId } = tokens[i].meta as { id: number; subId: number }
+  return `${id + 1}${subId > 0 ? `:${subId}` : ''}`
+}
+
+const plain = (token: Token): string =>
+  (token.children ?? []).map((c) => (c.type === 'softbreak' || c.type === 'hardbreak' ? ' ' : c.type === 'html_inline' ? '' : c.content)).join('')
+const voting = (token: Token): string =>
+  (token.children ?? []).map((c) => (c.type === 'code_inline' || c.type === 'html_inline' || c.markup === 'linkify' ? ' ' : c.content || ' ')).join('')
+
+/** GitHub-style anchors that keep Persian letters. */
+export function slugger() {
+  const seen = new Map<string, number>()
+  return (text: string) => {
+    const base = text.trim().toLowerCase().replace(/[^\p{L}\p{M}\p{N}\u200c_ -]/gu, '').replace(/ /g, '-')
+    const n = seen.get(base) ?? 0
+    seen.set(base, n + 1)
+    return n ? `${base}-${n}` : base
+  }
+}
+
+function closing(tokens: Token[], open: number): number {
+  let depth = 0
+  for (let i = open; i < tokens.length; i++) {
+    depth += tokens[i].nesting
+    if (depth === 0) return i
+  }
+  return tokens.length - 1
+}
+
+const CONTAINERS = new Set(['bullet_list_open', 'ordered_list_open', 'blockquote_open', 'table_open'])
+
+function decorate(tokens: Token[], base: number, mode: DirMode) {
+  const stack: { dir: Dir; type: string }[] = []
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i]
+    if (token.map && token.nesting >= 0 && token.type !== 'inline') token.attrSet('data-l', String(token.map[0] - base))
+
+    if (CONTAINERS.has(token.type)) {
+      const end = closing(tokens, i)
+      const text = tokens.slice(i, end).filter((t) => t.type === 'inline').map(voting).join(' ')
+      const outer = stack.at(-1)?.dir ?? 'ltr'
+      const dir = mode === 'auto' ? (detectDir(text) ?? outer) : mode
+      token.attrSet('dir', dir)
+      stack.push({ dir, type: token.type.replace('_open', '_close') })
+      continue
+    }
+    if (stack.length && token.type === stack.at(-1)!.type) {
+      stack.pop()
+      continue
+    }
+    if (token.type !== 'inline') continue
+
+    const open = tokens[i - 1]
+    const outer = stack.at(-1)?.dir
+    const dir = mode === 'auto' ? (detectDir(voting(token)) ?? outer ?? 'ltr') : mode
+
+    // Task list items: "[ ] " becomes a checkbox that remembers its source line.
+    if (tokens[i - 2]?.type === 'list_item_open' && token.children?.[0]?.type === 'text') {
+      const first = token.children[0]
+      const task = /^\[([ xX])\](?:\s+|$)/.exec(first.content)
+      if (task) {
+        first.content = first.content.slice(task[0].length)
+        tokens[i - 2].attrJoin('class', 'task')
+        const box = new (token.constructor as new (t: string, tag: string, n: 0) => Token)('html_inline', '', 0)
+        const checked = task[1] !== ' ' ? ' checked' : ''
+        box.content = `<input type="checkbox"${checked} data-task="${token.map![0] - base}">`
+        box.type = 'task_box'
+        token.children.unshift(box)
       }
-      return text
-    },
-  },
-})
-
-/**
- * Render markdown to HTML with data-line attributes on block elements
- * for line-based scroll synchronization.
- */
-export function renderMarkdown(markdown: string): string {
-  const tokens = marked.lexer(markdown)
-  const links = (tokens as any).links || {}
-
-  let line = 1
-  let html = ''
-
-  for (const token of tokens) {
-    const startLine = line
-    // Advance line counter by counting newlines in this token's raw text
-    const raw = token.raw || ''
-    for (let i = 0; i < raw.length; i++) {
-      if (raw[i] === '\n') line++
     }
 
-    if (token.type === 'space') continue
-
-    // Render this single token (preserve links context for reference-style links)
-    const batch = [token] as any
-    batch.links = links
-    const blockHtml = marked.parser(batch) as string
-
-    // Inject data-line attribute into the first opening HTML tag
-    html += blockHtml.replace(/^<(\w+)/, `<$1 data-line="${startLine}"`)
+    if (open.type === 'td_open' || open.type === 'th_open') open.attrSet('dir', dir)
+    else if (!open.hidden) open.attrSet('dir', dir)
+    else if (outer && dir !== outer) token.meta = { ...token.meta, own: dir }
   }
+}
+md.renderer.rules.task_box = (tokens, i) => tokens[i].content
 
+// An item written in the other language keeps the list's side but reads in its own direction.
+const inline = md.renderer.renderInline.bind(md.renderer)
+const renderTokens = (tokens: Token[], env: Env): string => {
+  let html = ''
+  tokens.forEach((token, i) => {
+    if (token.type === 'inline') {
+      const body = inline(token.children ?? [], md.options, env)
+      html += token.meta?.own ? `<span class="own" dir="${token.meta.own}">${body}</span>` : body
+    } else {
+      const rule = md.renderer.rules[token.type]
+      html += rule ? rule(tokens, i, md.options, env, md.renderer) : md.renderer.renderToken(tokens, i, md.options)
+    }
+  })
   return html
 }
 
-interface PreviewOptions {
-  isDark: boolean
-  isRtl?: boolean
-  fontFamily?: string
-  fontSize?: number
+const cache = new Map<string, string>()
+/** Every block must pass through here before it becomes DOM or leaves the app. */
+export function clean(html: string): string {
+  let safe = cache.get(html)
+  if (safe === undefined) {
+    safe = DOMPurify.sanitize(html, {
+      ADD_ATTR: ['data-l', 'data-lang', 'data-task', 'dir', 'target'],
+      FORBID_TAGS: ['style', 'form', 'button', 'textarea', 'select', 'iframe', 'object', 'embed'],
+      FORBID_ATTR: ['style', 'autoplay'],
+    })
+    if (cache.size > 4000) cache.clear()
+    cache.set(html, safe)
+  }
+  return safe
 }
 
-export function buildPreviewHtml(bodyHtml: string, options: PreviewOptions): string {
-  const { isDark, isRtl = false, fontFamily, fontSize } = options
+const FRONT = /^---[ \t]*\n([\s\S]*?)\n(?:---|\.\.\.)[ \t]*(?:\n|$)/
 
-  const [bg, fg, link, codeBg, preBg, borderCol, blockquoteBorder, hColor, thBg, trAlt] =
-    isDark
-      ? ['#1e1e1e', '#d4d4d4', '#4ec9b0', '#252526', '#1a1a1a', '#3c3c3c', '#569cd6', '#569cd6', '#2d2d2d', '#252526']
-      : ['#ffffff', '#1e1e1e', '#0550ae', '#f0f4ff', '#f6f8fa', '#e0e0e0', '#0550ae', '#0550ae', '#f3f3f3', '#fafafa']
+export function render(source: string, mode: DirMode = 'auto'): Rendered {
+  const env: Env = {}
+  const blocks: Block[] = []
+  const headings: Heading[] = []
+  const slug = slugger()
 
-  const dirAttr = isRtl ? ' dir="rtl"' : ''
-  const directionCss = isRtl ? 'direction: rtl; text-align: right;' : ''
+  const front = FRONT.exec(source)
+  if (front && /^[\w-]+\s*:/m.test(front[1])) {
+    blocks.push({ line: 0, html: `<pre class="front" data-l="0" dir="ltr">${esc(front[1])}</pre>` })
+    // Blank the lines instead of removing them, so line numbers still match.
+    source = front[0].replace(/[^\n]/g, '') + source.slice(front[0].length)
+  }
 
-  // Use custom font if provided, otherwise default
-  const defaultFont = '-apple-system, "Segoe UI Variable", "Segoe UI", Roboto, sans-serif'
-  const fontFamilyCss = fontFamily
-    ? `"${fontFamily}", ${defaultFont}`
-    : defaultFont
-  const fontSizeCss = fontSize ? `${fontSize}px` : '15px'
-
-  return `<!DOCTYPE html>
-<html lang="en"${dirAttr} data-theme="${isDark ? 'dark' : 'light'}">
-<head>
-  <meta charset="utf-8"/>
-  <meta name="viewport" content="width=device-width, initial-scale=1"/>
-  <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-
-    body {
-      background:  ${bg};
-      color:       ${fg};
-      font-family: ${fontFamilyCss};
-      font-size:   ${fontSizeCss};
-      line-height: 1.8;
-      max-width:   800px;
-      margin:      0 auto;
-      padding:     32px 36px 72px;
-      -webkit-font-smoothing: antialiased;
-      ${directionCss}
+  const tokens = md.parse(source, env)
+  let last = 0
+  for (let i = 0; i < tokens.length; ) {
+    const end = closing(tokens, i)
+    const group = tokens.slice(i, end + 1)
+    const line = group[0].map?.[0] ?? last
+    last = line
+    decorate(group, line, mode)
+    if (group[0].type === 'heading_open') {
+      const text = plain(group[1])
+      const id = slug(text)
+      headings.push({ level: Number(group[0].tag[1]), text, line, id, dir: (group[0].attrGet('dir') as Dir) ?? 'ltr' })
     }
+    blocks.push({ line, html: renderTokens(group, env) })
+    i = end + 1
+  }
+  return { blocks, headings }
+}
 
-    /* Headings */
-    h1, h2, h3, h4, h5, h6 {
-      color:         ${hColor};
-      font-weight:   600;
-      line-height:   1.3;
-      margin-top:    1.8em;
-      margin-bottom: 0.5em;
-    }
-    h1 { font-size: 2em;    border-bottom: 1px solid ${borderCol}; padding-bottom: 0.3em; }
-    h2 { font-size: 1.5em;  border-bottom: 1px solid ${borderCol}; padding-bottom: 0.25em; }
-    h3 { font-size: 1.2em; }
-    h4 { font-size: 1em;   color: ${fg}; }
+/** Flip "[ ]" and "[x]" on one source line. Returns the character to replace, or null. */
+export function taskEdit(source: string, line: number): { at: number; insert: string } | null {
+  let start = 0
+  for (let n = 0; n < line; n++) {
+    start = source.indexOf('\n', start) + 1
+    if (!start) return null
+  }
+  const end = source.indexOf('\n', start)
+  const text = source.slice(start, end < 0 ? undefined : end)
+  const found = /^[\s>]*(?:(?:[-+*]|\d{1,9}[.)])\s+)+\[([ xX])\]/.exec(text)
+  if (!found) return null
+  return { at: start + found[0].length - 2, insert: found[1] === ' ' ? 'x' : ' ' }
+}
 
-    /* Paragraph / text */
-    p { margin: 0.75em 0; }
-
-    a { color: ${link}; text-decoration: none; }
-    a:hover { text-decoration: underline; }
-
-    strong { font-weight: 600; }
-    em     { font-style: italic; }
-    del    { opacity: 0.55; }
-
-    /* Code */
-    code {
-      background:    ${codeBg};
-      border-radius: 4px;
-      font-family:   "Cascadia Code", "Cascadia Mono", Consolas, "Courier New", monospace;
-      font-size:     0.875em;
-      padding:       0.15em 0.45em;
-    }
-    pre {
-      background:    ${preBg};
-      border:        1px solid ${borderCol};
-      border-radius: 8px;
-      overflow-x:    auto;
-      padding:       16px 20px;
-      margin:        1em 0;
-      direction:     ltr;
-      text-align:    left;
-    }
-    pre code {
-      background: transparent;
-      font-size:  0.9em;
-      padding:    0;
-    }
-
-    /* Blockquote */
-    blockquote {
-      border-${isRtl ? 'right' : 'left'}: 4px solid ${blockquoteBorder};
-      color:       ${fg};
-      opacity:     0.75;
-      font-style:  italic;
-      margin:      1em 0;
-      padding:     0.5em 1.25em;
-    }
-    blockquote p { margin: 0; }
-
-    /* Tables */
-    table {
-      border-collapse: collapse;
-      margin:          1.2em 0;
-      width:           100%;
-      font-size:       0.95em;
-    }
-    th {
-      background:  ${thBg};
-      font-weight: 600;
-      padding:     9px 14px;
-      text-align:  ${isRtl ? 'right' : 'left'};
-      border:      1px solid ${borderCol};
-    }
-    td {
-      padding: 8px 14px;
-      border:  1px solid ${borderCol};
-    }
-    tr:nth-child(even) td { background: ${trAlt}; }
-
-    /* Lists */
-    ul, ol { padding-${isRtl ? 'right' : 'left'}: 1.75em; margin: 0.5em 0; }
-    li { margin: 0.3em 0; }
-    li input[type=checkbox] { margin-${isRtl ? 'left' : 'right'}: 0.5em; }
-    .task-list-item {
-      list-style: none;
-      margin-${isRtl ? 'right' : 'left'}: -1.75em;
-      padding-${isRtl ? 'right' : 'left'}: 1.75em;
-    }
-
-    /* Images */
-    img {
-      border-radius: 6px;
-      max-width: 100%;
-      display: block;
-      margin: 1em 0;
-    }
-
-    /* HR */
-    hr {
-      border:     none;
-      border-top: 1px solid ${borderCol};
-      margin:     2em 0;
-    }
-
-    /* Scrollbar */
-    ::-webkit-scrollbar { width: 8px; height: 8px; }
-    ::-webkit-scrollbar-track { background: transparent; }
-    ::-webkit-scrollbar-thumb {
-      background:    ${borderCol};
-      border-radius: 4px;
-    }
-  </style>
-</head>
-<body>
-${bodyHtml}
-</body>
-</html>`
+export function countWords(text: string): number {
+  return text.replace(/^([\s>]*(?:[-+*]|\d+[.)])\s+)\[[xX]\]/gm, '$1').match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}\u200c'’_-]*/gu)?.length ?? 0
 }

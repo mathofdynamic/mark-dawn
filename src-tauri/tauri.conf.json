@@ -1,0 +1,27 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "mark-dawn",
+  "version": "3.1.1",
+  "identifier": "com.markdawn.app",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://127.0.0.1:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [],
+    "security": {
+      "dangerousDisableAssetCspModification": ["style-src"],
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' asset: http://asset.localhost https: http: data:; connect-src ipc: http://ipc.localhost",
+      "assetProtocol": { "enable": true, "scope": [] }
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "icon": ["icons/icon.png", "icons/icon.ico"],
+    "fileAssociations": [{ "ext": ["md", "markdown"], "name": "Markdown document", "role": "Editor" }],
+    "windows": { "nsis": { "installMode": "currentUser", "installerHooks": "windows/hooks.nsh" }, "webviewInstallMode": { "type": "downloadBootstrapper" } }
+  }
+}
