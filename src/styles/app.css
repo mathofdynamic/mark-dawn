@@ -33,24 +33,24 @@
  * window; the page is a translucent layer on it; menus are acrylic.
  */
 [data-look='windows'][data-theme='dark'] {
-  --base-solid: #202020; --layer: #3a3a3a4d; --layer-solid: #272727; --float: #2c2c2cb8; --float-solid: #2c2c2c; --card: #ffffff0d; --field: #ffffff12;
+  --base-solid: #202020; --layer: #3a3a3a4d; --layer-solid: #272727; --float: #2c2c2c80; --float-solid: #2c2c2c; --card: #ffffff0d; --field: #ffffff12;
   --line: #ffffff17; --edge: #00000033; --hover: #ffffff12; --press: #ffffff26; --thumb: #ffffff1f; --ink: #ffffff; --soft: #d2d2d2; --faint: #a9a9a9; --code: #ffffff0f;
 }
 [data-look='windows'][data-theme='light'] {
-  --base-solid: #f3f3f3; --layer: #ffffff80; --layer-solid: #fbfbfb; --float: #f9f9f9c4; --float-solid: #f9f9f9; --card: #ffffffb3; --field: #ffffffb3;
+  --base-solid: #f3f3f3; --layer: #ffffff80; --layer-solid: #fbfbfb; --float: #f9f9f98c; --float-solid: #f9f9f9; --card: #ffffffb3; --field: #ffffffb3;
   --line: #00000017; --edge: #0000000f; --hover: #0000000d; --press: #00000026; --thumb: #ffffff; --ink: #1b1b1b; --soft: #474747; --faint: #5e5e5e; --code: #0000000a;
 }
 /* Dawn: the night indigo and amber horizon of the icon */
 [data-look='dawn'][data-theme='light'] {
-  --base-solid: #ececf4; --layer: #fbfbfd; --layer-solid: #fbfbfd; --float: #ffffffc4; --float-solid: #ffffff; --card: #ffffff; --field: #f2f2f8;
+  --base-solid: #ececf4; --layer: #fbfbfd; --layer-solid: #fbfbfd; --float: #ffffff8c; --float-solid: #ffffff; --card: #ffffff; --field: #f2f2f8;
   --line: #dcdce7; --edge: #00000008; --hover: #1d1e2b12; --press: #1d1e2b2b; --thumb: #ffffff; --ink: #1d1e2b; --soft: #4d4e62; --faint: #5d5e73; --code: #f1f1f7;
 }
 [data-look='dawn'][data-theme='dark'] {
-  --base-solid: #1b1c27; --layer: #14151d; --layer-solid: #14151d; --float: #252735c4; --float-solid: #252735; --card: #ffffff0a; --field: #ffffff10;
+  --base-solid: #1b1c27; --layer: #14151d; --layer-solid: #14151d; --float: #25273585; --float-solid: #252735; --card: #ffffff0a; --field: #ffffff10;
   --line: #ffffff14; --edge: #00000040; --hover: #ffffff10; --press: #ffffff26; --thumb: #ffffff1c; --ink: #e8e9f2; --soft: #b2b4c8; --faint: #9b9db4; --code: #1d1f2b;
 }
 [data-look='paper'] {
-  --base-solid: #e8dcc8; --layer: #f7f0e3; --layer-solid: #f7f0e3; --float: #fcf6ebcc; --float-solid: #fcf6eb; --card: #fdf9f0; --field: #fdf9f0;
+  --base-solid: #e8dcc8; --layer: #f7f0e3; --layer-solid: #f7f0e3; --float: #fcf6eb94; --float-solid: #fcf6eb; --card: #fdf9f0; --field: #fdf9f0;
   --line: #d9cab1; --edge: #3a2e2210; --hover: #3a2e2214; --press: #3a2e2233; --thumb: #fffaf0; --ink: #3a2e22; --soft: #5f503e; --faint: #69583f; --code: #eee3d0; --on-accent: #fffaf0;
 }
 :root { --page: var(--layer-solid); --raised: var(--float-solid); --chrome: var(--base-solid); }
@@ -75,12 +75,15 @@ ul { list-style: none; }
 .gap { flex: 1; align-self: stretch; }
 kbd { font: 11.5px var(--ui); color: var(--faint); white-space: nowrap; }
 
-/* Glass: every floating part shares it */
+/*
+ * Glass: every floating part shares it. The window itself is see-through, so a blurred copy alone
+ * would only be laid over the sharp text. #sheet (see Shell.tsx) puts a solid sheet behind the copy.
+ */
 .menu, .find, .notice, .toast, .format::before, .cm-tooltip.selbar, dialog, .leave {
-  background: var(--float); -webkit-backdrop-filter: blur(34px) saturate(1.7); backdrop-filter: blur(34px) saturate(1.7);
+  background: var(--float); backdrop-filter: blur(22px) saturate(1.9) url(#sheet);
   box-shadow: var(--shadow), 0 0 0 1px var(--edge), inset 0 0 0 1px var(--line);
 }
-[data-glass='off'] :is(.menu, .find, .notice, .toast, .cm-tooltip.selbar, dialog, .leave), [data-glass='off'] .format::before { background: var(--float-solid); -webkit-backdrop-filter: none; backdrop-filter: none; }
+[data-glass='off'] :is(.menu, .find, .notice, .toast, .cm-tooltip.selbar, dialog, .leave), [data-glass='off'] .format::before { background: var(--float-solid); backdrop-filter: none; }
 
 /* Browser review only: a softly blurred wallpaper where Windows would draw Mica */
 [data-preview='on'][data-material='on'] body::before { content: ''; position: fixed; inset: 0; z-index: -1; background: linear-gradient(#202020d9, #202020d9), radial-gradient(60% 80% at 12% 8%, #0f6f6c, transparent), radial-gradient(50% 70% at 92% 90%, #a85a2c, transparent), radial-gradient(60% 60% at 70% 10%, #1c4f7c, transparent), #202020; }
@@ -217,7 +220,9 @@ kbd { font: 11.5px var(--ui); color: var(--faint); white-space: nowrap; }
 
 /* Dialogs */
 dialog { border: 0; padding: 0; margin: auto; color: var(--ink); border-radius: 14px; max-width: calc(100vw - 24px); overflow: hidden; }
-dialog::backdrop { background: var(--veil); -webkit-backdrop-filter: blur(7px); backdrop-filter: blur(7px); } [data-glass='off'] dialog::backdrop { -webkit-backdrop-filter: none; backdrop-filter: none; }
+dialog::backdrop { background: var(--veil); }
+/* Behind a dialog the page itself goes out of focus */
+[data-glass='on'] .app:has(> dialog[open]) > :is(.topwrap, .body, .statuswrap) { filter: blur(9px); }
 .palette { width: 620px; margin-top: min(13vh, 110px); }
 .palette input { width: 100%; height: 56px; padding: 0 22px; border: 0; background: none; font-size: 17px; border-bottom: 1px solid var(--line); outline: none; }
 .choices { max-height: min(56vh, 460px); overflow-y: auto; padding: 6px 8px 10px; }
@@ -229,7 +234,8 @@ dialog::backdrop { background: var(--veil); -webkit-backdrop-filter: blur(7px); 
 .answers { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 24px; } .answers .danger { margin-inline-end: auto; }
 .toast { position: fixed; z-index: 50; bottom: 48px; left: 50%; translate: -50%; display: flex; align-items: center; gap: 8px; max-width: calc(100vw - 32px); padding: 10px 18px; border-radius: 20px; font-weight: 500; }
 .toast.bad { color: var(--danger); border-radius: 12px; }
-.dropzone { position: fixed; inset: 10px; z-index: 60; display: grid; place-items: center; border-radius: 14px; border: 2px dashed var(--accent); background: color-mix(in srgb, var(--layer-solid) 78%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); font-size: 22px; font-weight: 600; pointer-events: none; }
+.dropzone { position: fixed; inset: 10px; z-index: 60; display: grid; place-items: center; border-radius: 14px; border: 2px dashed var(--accent); background: color-mix(in srgb, var(--layer-solid) 78%, transparent); backdrop-filter: blur(14px) url(#sheet); font-size: 22px; font-weight: 600; pointer-events: none; }
+#glass { position: absolute; width: 0; height: 0; } #glass feFlood { flood-color: var(--layer-solid); }
 .blank { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 16px; color: var(--faint); font-size: 15px; }
 .persian { width: 640px; } .persian .sheet { padding: 22px 24px; display: flex; flex-direction: column; max-height: min(84vh, 720px); } .persian h2 { font-size: 18px; font-weight: 650; }
 .persian input { width: 17px; height: 17px; margin: 0; accent-color: var(--accent); flex: none; }
@@ -286,7 +292,7 @@ dialog::backdrop { background: var(--veil); -webkit-backdrop-filter: blur(7px); 
 @media (max-width: 1000px) { .modes span { display: none; } }
 @media (max-width: 719px) {
   .stage { margin: 0; border-radius: 0; box-shadow: none; border-top: 1px solid var(--line); }
-  .side { position: absolute; z-index: 9; inset-block: 0; inset-inline-start: 0; width: min(300px, 84vw); margin: 0; padding-top: 10px; background: var(--float); -webkit-backdrop-filter: blur(34px) saturate(1.7); backdrop-filter: blur(34px) saturate(1.7); box-shadow: var(--shadow); }
+  .side { position: absolute; z-index: 9; inset-block: 0; inset-inline-start: 0; width: min(300px, 84vw); margin: 0; padding-top: 10px; background: var(--float); backdrop-filter: blur(22px) saturate(1.9) url(#sheet); box-shadow: var(--shadow); }
   .scrim { display: block; position: absolute; inset: 0; z-index: 8; background: var(--veil); }
   .status .wide { display: none; }
   .tool { min-width: 38px; height: 38px; } .top { height: 52px; } .top .seg button { height: 32px; } .tab { height: 38px; } .tabclose { width: 30px; height: 30px; } .row, .item { min-height: 42px; }

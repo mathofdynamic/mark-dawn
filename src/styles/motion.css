@@ -50,6 +50,7 @@ button, .switch, input, select { transition: background-color var(--fast), color
 [data-swap]:not([data-swap='theme'])::view-transition-new(root), [data-swap]:not([data-swap='theme'])::view-transition-new(top), [data-swap]:not([data-swap='theme'])::view-transition-new(status) { animation: none; }
 
 /* Frame */
+:is(.topwrap, .body, .statuswrap) { transition: filter var(--slow) var(--out); }
 .topwrap { animation: drop var(--slow) var(--out); }
 .topwrap.closing { animation: top-away var(--base) var(--in) forwards; }
 @keyframes top-away { to { opacity: 0; margin-top: calc(-48px * var(--move)); } }

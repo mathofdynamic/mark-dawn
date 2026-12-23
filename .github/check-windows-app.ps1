@@ -130,6 +130,12 @@ $middle = [int](($box.Left + $box.Right) / 2)
 $bright = @(($middle, ($box.Top + 6)), ($middle, ($box.Bottom - 6)), (($box.Left + 30), ($box.Top + 300)) | ForEach-Object { [int](255 * $frame.GetPixel([int]$_[0], [int]$_[1]).GetBrightness()) })
 $frame.Dispose()
 if (($bright | Measure-Object -Maximum).Maximum -gt 110) { throw "The window is not dark: brightness $($bright -join ', ') of 255" }
+# The menu over text, to see that glass hides what is behind it. The interface is Persian here, so it sits on the left.
+[void][Native]::SetCursorPos([int]($box.Left + 25 * $scale), [int]($box.Top + 24 * $scale)); Start-Sleep -Milliseconds 300
+foreach ($flag in 2, 4) { [Native]::mouse_event($flag, 0, 0, 0, [UIntPtr]::Zero) }
+Start-Sleep -Seconds 1
+Save-Screen 'menu'
+[Windows.Forms.SendKeys]::SendWait('{ESC}')
 [void][Native]::SetCursorPos($x - 200, $y + 200); Start-Sleep -Milliseconds 300
 [void][Native]::SetCursorPos($x, $y); Start-Sleep -Seconds 2
 Save-Screen 'snap-layouts'

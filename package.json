@@ -1,6 +1,6 @@
 {
   "name": "mark-dawn",
-  "version": "3.1.0",
+  "version": "3.1.1",
   "private": true,
   "description": "A calm Markdown reader and editor that treats Persian and English as equals",
   "type": "module",

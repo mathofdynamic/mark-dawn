@@ -195,6 +195,8 @@ export function Shell() {
   const question = asking.value
   return (
     <div class={focusMode.value ? 'app focused' : 'app'}>
+      {/* Lays the blurred picture on a solid sheet, so nothing sharp can shine through glass */}
+      <svg id="glass" aria-hidden="true"><filter id="sheet" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feFlood result="solid" /><feMerge><feMergeNode in="solid" /><feMergeNode in="SourceGraphic" /></feMerge></filter></svg>
       <Presence when={!focusMode.value}>{(closing) => <div class={closing ? 'topwrap closing' : 'topwrap'}><TopBar /></div>}</Presence>
       {focusMode.value && <button type="button" class="leave" onClick={() => setFocusMode(false)}>{t('Leave focus mode')}</button>}
       <div class="body">
