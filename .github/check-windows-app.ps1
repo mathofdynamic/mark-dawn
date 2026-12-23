@@ -77,7 +77,10 @@ if (-not (Try-Typing 'typed')) {
   [void][Native]::SetCursorPos($area.Width / 2, $area.Height / 2)
   foreach ($flag in 2, 4) { [Native]::mouse_event($flag, 0, 0, 0, [UIntPtr]::Zero) }
   Start-Sleep -Seconds 1
-  if (-not (Try-Typing 'clicked')) { throw "Typing and saving failed even after a click. In front: $front" }
+  if (-not (Try-Typing 'clicked')) {
+    # F11 is recognised differently, so this shows whether any key arrives at all.
+    [Windows.Forms.SendKeys]::SendWait('{F11}'); Start-Sleep -Seconds 2; Save-Screen 'after-f11'
+    throw "Typing and saving failed even after a click. In front: $front" }
   $typing = "only after a click (in front: $front)"
 }
 

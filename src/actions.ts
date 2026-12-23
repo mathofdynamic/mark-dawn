@@ -75,6 +75,13 @@ export const actions = {
 const writing = () => active.value && active.value.mode.value !== 'read'
 const format = (act: (run: typeof import('./commands')) => void) => () => void import('./commands').then(act)
 
+const NAMED: Record<number, string> = {
+  9: 'Tab', 33: 'PageUp', 34: 'PageDown', 107: 'NumpadAdd', 109: 'NumpadSubtract', 187: 'Equal', 188: 'Comma', 189: 'Minus', 220: 'Backslash',
+}
+/** Remote desktop, on-screen keyboards and text expanders send keys without a physical position. */
+const codeOf = ({ code, keyCode: n }: KeyboardEvent) =>
+  code || (n >= 65 && n <= 90 ? `Key${String.fromCharCode(n)}` : n >= 48 && n <= 57 ? `Digit${n - 48}` : (NAMED[n] ?? ''))
+
 /** Uses physical keys: with a Persian keyboard, Ctrl+B still arrives as KeyB. */
 export function keyboard(event: KeyboardEvent) {
   if (event.defaultPrevented && !event.ctrlKey && !event.metaKey) return
@@ -88,7 +95,7 @@ export function keyboard(event: KeyboardEvent) {
   }
   const ctrl = event.ctrlKey || event.metaKey
   if (!ctrl || event.altKey) return
-  const id = `${event.shiftKey ? 'Shift+' : ''}${event.code}`
+  const id = `${event.shiftKey ? 'Shift+' : ''}${codeOf(event)}`
   if (overlay.value === 'persian' || (overlay.value === 'settings' && id !== 'Comma')) return
   const map: Record<string, (() => void) | false | null | undefined> = {
     KeyN: actions.new.run, KeyO: actions.open.run, 'Shift+KeyO': actions.folder.run,
