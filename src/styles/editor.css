@@ -4,6 +4,7 @@
 .editor[data-font='sans'] .cm-scroller { font-family: var(--ui); font-size: var(--size); }
 .cm-editor .cm-content { max-width: 840px; margin: 0 auto; padding: 28px 32px 40vh; caret-color: var(--accent); }
 [data-mode='split'] .cm-content { padding-inline: 24px; } [data-width='full'] .cm-content { max-width: none; }
+.cm-editor .cm-content:focus-visible { outline: none; }
 .cm-editor .cm-line { padding: 0; }
 .cm-line[dir='rtl'] { text-align: right; font-family: Vazirmatn, 'JetBrains Mono Variable', monospace; line-height: 1.95; }
 .cm-line[dir='ltr'] { text-align: left; }

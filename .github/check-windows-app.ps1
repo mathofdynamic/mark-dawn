@@ -84,6 +84,26 @@ if (-not (Try-Typing 'typed')) {
   $typing = "only after a click (in front: $front)"
 }
 
+# The editor must scroll: the top and the end of the document have to look different.
+[Windows.Forms.SendKeys]::SendWait('^{HOME}')
+Start-Sleep -Seconds 1
+Save-Screen 'editor-top'
+[Windows.Forms.SendKeys]::SendWait('^{END}')
+Start-Sleep -Seconds 1
+Save-Screen 'editor-end'
+$top = [Drawing.Bitmap]::FromFile((Join-Path $shots 'editor-top.png'))
+$end = [Drawing.Bitmap]::FromFile((Join-Path $shots 'editor-end.png'))
+$checked = 0; $different = 0
+for ($x = [int]($top.Width * 0.2); $x -lt $top.Width * 0.8; $x += 4) {
+  for ($y = [int]($top.Height * 0.25); $y -lt $top.Height * 0.8; $y += 4) {
+    $checked++
+    if ($top.GetPixel($x, $y) -ne $end.GetPixel($x, $y)) { $different++ }
+  }
+}
+$top.Dispose(); $end.Dispose()
+$changed = [math]::Round(100 * $different / $checked, 1)
+if ($changed -lt 2) { throw "The editor did not scroll: only $changed % of the page changed." }
+
 # A second launch must reuse the open window.
 Start-Process $exe -ArgumentList "`"$samples\guide.md`""
 [void](Wait-Title $app 'guide.md')
@@ -99,6 +119,7 @@ $size = [math]::Round($setup.Length / 1MB, 1)
 | Document open, first start | $($times[0]) ms |
 | Document open, next starts | $($times[1]) ms, $($times[2]) ms |
 | Typing and saving | $typing |
+| Editor scrolls to the end | yes ($changed % of the page changed) |
 | Second file opens in the same window | yes |
 "@ | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
 Stop-Process $app
