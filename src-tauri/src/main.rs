@@ -144,6 +144,9 @@ fn tabs_on_disk(app: &AppHandle, session: &Session) -> HashMap<String, FileData>
     files
 }
 
+/// Black without opacity is what Windows treats as see-through. Left unset, the window stays white under the page.
+const CLEAR: Color = Color(0, 0, 0, 0);
+
 fn effect(material: &str) -> Option<Effect> {
     match material {
         "mica" => Some(Effect::Mica),
@@ -157,6 +160,7 @@ fn effect(material: &str) -> Option<Effect> {
 fn backdrop(window: WebviewWindow, material: &str, scheme: Option<&str>) -> Reply<()> {
     let theme = scheme.map(|scheme| if scheme == "dark" { Theme::Dark } else { Theme::Light });
     window.set_theme(theme).map_err(|error| error.to_string())?;
+    window.set_background_color(Some(CLEAR)).map_err(|error| error.to_string())?;
     let effects = effect(material).filter(|_| native::has_backdrop()).map(|effect| EffectsBuilder::new().effect(effect).build());
     window.set_effects(effects).map_err(|error| error.to_string())
 }
@@ -262,7 +266,7 @@ fn main() {
                 .shadow(true)
                 .transparent(true);
             window = match see_through {
-                Some(effect) => window.effects(EffectsBuilder::new().effect(effect).build()),
+                Some(effect) => window.background_color(CLEAR).effects(EffectsBuilder::new().effect(effect).build()),
                 None => window.background_color(background(&theme)),
             };
             window

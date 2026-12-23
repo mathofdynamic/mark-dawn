@@ -123,6 +123,13 @@ $box = New-Object Frame+Box
 [void][Frame]::GetWindowRect($app.MainWindowHandle, [ref]$box)
 $scale = [Frame]::GetDpiForWindow($app.MainWindowHandle) / 96
 $x = [int]($box.Right - 69 * $scale); $y = [int]($box.Top + 17 * $scale)
+# The app is in its dark look here, so the frame and the page must be dark: white means the backdrop is missing.
+Save-Screen 'frame'
+$frame = [Drawing.Bitmap]::FromFile((Join-Path $shots 'frame.png'))
+$middle = [int](($box.Left + $box.Right) / 2)
+$bright = @(($middle, ($box.Top + 6)), ($middle, ($box.Bottom - 6)), (($box.Left + 30), ($box.Top + 300)) | ForEach-Object { [int](255 * $frame.GetPixel([int]$_[0], [int]$_[1]).GetBrightness()) })
+$frame.Dispose()
+if (($bright | Measure-Object -Maximum).Maximum -gt 110) { throw "The window is not dark: brightness $($bright -join ', ') of 255" }
 [void][Native]::SetCursorPos($x - 200, $y + 200); Start-Sleep -Milliseconds 300
 [void][Native]::SetCursorPos($x, $y); Start-Sleep -Seconds 2
 Save-Screen 'snap-layouts'
@@ -150,6 +157,7 @@ $size = [math]::Round($setup.Length / 1MB, 1)
 | Typing and saving | $typing |
 | Editor scrolls to the end | yes ($changed % of the page changed) |
 | Window buttons | $buttons |
+| Backdrop brightness (dark look) | $($bright -join ', ') of 255 |
 | Second file opens in the same window | yes |
 $(Get-Content update-result.txt -ErrorAction SilentlyContinue)
 "@ | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
