@@ -18,7 +18,7 @@ export interface Settings {
 
 const KEY = 'mark-dawn:settings'
 export const defaults: Settings = {
-  theme: 'system', language: 'en', readingFont: 'sans', editorFont: 'mono', size: 17, width: 'comfortable',
+  theme: 'system', language: navigator.language.startsWith('fa') ? 'fa' : 'en', readingFont: 'sans', editorFont: 'mono', size: 17, width: 'comfortable',
   lineNumbers: false, autosave: false, openIn: 'read', sidebar: false, sidebarTab: 'outline', split: 0.5,
 }
 

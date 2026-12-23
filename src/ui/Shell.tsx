@@ -1,10 +1,10 @@
 import { signal } from '@preact/signals'
 import type { ComponentType } from 'preact'
 import { useEffect, useErrorBoundary, useMemo, useRef, useState } from 'preact/hooks'
-import { actions, keyboard, size, toggleSidebar, type Action } from '../actions'
+import { actions, DIRECTION, keyboard, size, toggleSidebar, turnDirection, type Action } from '../actions'
 import {
-  active, asking, closeDoc, cursor, docs, dropping, finding, folder, jump, newDoc, openData, openDialog, openFolder, openPath, overlay, recent,
-  rendered, restore, setMode, toast, type Doc,
+  active, asking, closeDoc, cursor, docs, dropping, finding, focusMode, folder, jump, moveTab, newDoc, openData, openDialog, openFolder, openPath, openTour,
+  overlay, recent, rendered, restore, setFocusMode, setMode, toast, topLine, type Doc,
 } from '../state'
 import { baseName, dirName, platform, type Entry } from '../platform'
 import { set, settings, SIZES, stepSize, type Mode, type Settings } from '../settings'
@@ -31,8 +31,35 @@ function Tab({ doc }: { doc: Doc }) {
   const on = active.value === doc
   const el = useRef<HTMLDivElement>(null)
   useEffect(() => { if (on) el.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' }) }, [on])
+  // Pointer events, because the desktop window reserves native drag and drop for files.
+  const drag = (down: PointerEvent) => {
+    if (down.button !== 0 || down.pointerType === 'touch') return
+    const tab = el.current!
+    let dragging = false
+    const move = (e: PointerEvent) => {
+      if (!dragging && Math.abs(e.clientX - down.clientX) < 7) return
+      if (!dragging) {
+        dragging = true
+        active.value = doc
+        tab.setPointerCapture(e.pointerId)
+      }
+      const at = [...tab.parentElement!.children].findIndex((other) => {
+        const box = other.getBoundingClientRect()
+        return other !== tab && e.clientX > box.left + box.width * 0.25 && e.clientX < box.right - box.width * 0.25
+      })
+      if (at >= 0) moveTab(doc, at)
+    }
+    const up = () => {
+      removeEventListener('pointermove', move)
+      removeEventListener('pointerup', up)
+      removeEventListener('pointercancel', up)
+    }
+    addEventListener('pointermove', move)
+    addEventListener('pointerup', up)
+    addEventListener('pointercancel', up)
+  }
   return (
-    <div class={`tab${on ? ' on' : ''}`} ref={el} onAuxClick={(e) => { if (e.button === 1) closeDoc(doc) }}>
+    <div class={`tab${on ? ' on' : ''}`} ref={el} onPointerDown={drag} onAuxClick={(e) => { if (e.button === 1) closeDoc(doc) }}>
       <button type="button" role="tab" aria-selected={on} class="tabname" dir="ltr" title={doc.path.value ?? doc.title} onClick={() => (active.value = doc)}><FileName name={doc.title} /></button>
       <button type="button" class={`tabclose${doc.dirty.value ? ' dirty' : ''}`} aria-label={`${t('Close tab')}: ${doc.title}`} onClick={() => closeDoc(doc)}>
         <i /><Icon name="close" size={14} />
@@ -72,7 +99,8 @@ function TopBar() {
       <Popover open={overlay.value === 'menu'} setOpen={(o) => (overlay.value = o ? 'menu' : null)} label={t('More')} button={<Icon name="more" />} cls="tool">
         <Item action={actions.open} /><Item action={actions.folder} /><hr />
         <Item action={actions.save} /><Item action={actions.saveAs} /><hr />
-        <Item action={actions.find} /><Item action={actions.html} /><Item action={actions.print} /><hr />
+        <Item action={actions.find} /><Item action={actions.focus} /><Item action={actions.direction} /><hr />
+        <Item action={actions.html} /><Item action={actions.print} /><hr />
         <Item action={actions.settings} />
       </Popover>
     </header>
@@ -108,13 +136,17 @@ function Folder({ path, depth }: { path: string; depth: number }) {
 }
 function Outline() {
   const { headings } = rendered.value
+  const list = useRef<HTMLUListElement>(null)
+  const line = topLine.value
+  useEffect(() => { list.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' }) }, [line])
   if (!active.value || !headings.length) return <p class="hint">{t('Headings appear here as you write them.')}</p>
   const top = Math.min(...headings.map((h) => h.level))
+  const here = headings.findLastIndex((h) => h.line <= topLine.value + 0.9)
   return (
-    <ul>
-      {headings.map((h) => (
+    <ul ref={list}>
+      {headings.map((h, i) => (
         <li key={h.id}>
-          <button type="button" class="row heading" dir={h.dir} style={{ '--depth': h.level - top }} onClick={() => { jump.value = { line: h.line }; if (small.value) set({ sidebar: false }) }}><span>{h.text}</span></button>
+          <button type="button" class={i === here ? 'row heading here' : 'row heading'} aria-current={i === here ? 'location' : undefined} dir={h.dir} style={{ '--depth': h.level - top }} onClick={() => { jump.value = { line: h.line }; if (small.value) set({ sidebar: false }) }}><span>{h.text}</span></button>
         </li>
       ))}
     </ul>
@@ -195,17 +227,14 @@ function StatusBar() {
     return () => clearTimeout(id)
   }, [text])
   const dir = doc.dir.value
-  const next = { auto: 'rtl', rtl: 'ltr', ltr: 'auto' } as const
-  const label = { auto: 'Direction: automatic', rtl: 'Direction: right to left', ltr: 'Direction: left to right' }[dir]
   return (
     <footer class="status">
       <span class={doc.dirty.value ? 'state dirty' : 'state'}>{doc.dirty.value ? t(doc.path.value ? 'Not saved yet' : 'Draft kept safe') : doc.path.value ? t('Saved') : ''}</span>
       <span class="gap" />
       {doc.mode.value !== 'read' && <span class="wide">{t('Line')} {num(cursor.value.line)}{settings.value.language === 'fa' ? '،' : ','} {t('Column')} {num(cursor.value.column)}</span>}
-      <span>{num(words)} {t('words')}</span>
-      {words > 0 && <span class="wide">{num(Math.max(1, Math.round(words / 220)))} {t('min read')}</span>}
+      <span title={`${num(Math.max(1, Math.round(words / 220)))} ${t('min read')}`}>{num(words)} {t('words')}</span>
       {doc.encoding !== 'UTF-8' && <span class="wide">{doc.encoding}</span>}
-      <button type="button" title={t('Change text direction')} onClick={() => (doc.dir.value = next[dir])}>{t(label)}</button>
+      {dir !== 'auto' && <button type="button" title={t('Change text direction')} onClick={turnDirection}>{t(DIRECTION[dir])}</button>}
     </footer>
   )
 }
@@ -222,6 +251,7 @@ function Welcome() {
           <button type="button" class="btn" onClick={newDoc}>{t('New document')}</button>
         </div>
         <p class="drop">{t('or drop a file anywhere')}</p>
+        <button type="button" class="tourlink" onClick={openTour}>{t('Quick tour')}</button>
         {recent.value.length > 0 && (
           <section>
             <h2>{t('Recent')}</h2>
@@ -355,17 +385,21 @@ export function Shell() {
     platform.onOpen((file) => openData(file), (over) => (dropping.value = over))
     // Warm the editor once the first document is on screen, so switching is instant.
     const id = setTimeout(loadEditor, 400)
-    return () => { removeEventListener('keydown', keyboard, true); clearTimeout(id) }
+    const left = () => { if (!document.fullscreenElement && !platform.desktop) setFocusMode(false) }
+    addEventListener('fullscreenchange', left)
+    return () => { removeEventListener('keydown', keyboard, true); removeEventListener('fullscreenchange', left); clearTimeout(id) }
   }, [])
   if (error) return <main class="blank"><p>{t('Something went wrong while showing this document.')}</p><button class="btn" onClick={() => { active.value = null; reset() }}>{t('Close')}</button></main>
   return (
-    <div class="app">
-      <TopBar />
+    <div class={focusMode.value ? 'app focused' : 'app'}>
+      {focusMode.value
+        ? <button type="button" class="leave" onClick={() => setFocusMode(false)}>{t('Leave focus mode')}</button>
+        : <TopBar />}
       <div class="body">
-        {settings.value.sidebar && <Sidebar />}
+        {settings.value.sidebar && !focusMode.value && <Sidebar />}
         {active.value ? <Work /> : <Welcome />}
       </div>
-      {active.value && <StatusBar />}
+      {active.value && !focusMode.value && <StatusBar />}
       {overlay.value === 'palette' && <Palette />}
       {overlay.value === 'settings' && <SettingsSheet />}
       {asking.value && <Question />}

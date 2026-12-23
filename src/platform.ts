@@ -23,6 +23,7 @@ export interface Platform {
   imageUrl(src: string, docPath: string | null): string
   onOpen(open: (file: FileData) => void, hover: (over: boolean) => void): void
   setTitle(title: string): void
+  fullscreen(on: boolean): Promise<void>
 }
 
 const absolute = (p: string) => /^([a-zA-Z]:[\\/]|[\\/])/.test(p)
@@ -73,6 +74,7 @@ async function desktop(): Promise<Platform> {
       })
     },
     setTitle: (title) => void getCurrentWindow().setTitle(title),
+    fullscreen: (on) => getCurrentWindow().setFullscreen(on),
   }
 }
 
@@ -150,6 +152,10 @@ async function browser(): Promise<Platform> {
       })
     },
     setTitle: (title) => void (document.title = title),
+    async fullscreen(on) {
+      if (on) await document.documentElement.requestFullscreen?.()
+      else if (document.fullscreenElement) await document.exitFullscreen()
+    },
   }
 }
 

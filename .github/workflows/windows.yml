@@ -35,20 +35,15 @@ jobs:
           workspaces: src-tauri
       - run: npm ci
       - run: npm run tauri build
-      - name: Start the app and check that its window opens
+      - name: Install the app and use it
         shell: pwsh
-        run: |
-          $app = Start-Process src-tauri/target/release/mark-dawn.exe -ArgumentList "$pwd\README.md" -PassThru
-          $clock = [Diagnostics.Stopwatch]::StartNew()
-          while ($clock.Elapsed.TotalSeconds -lt 30) {
-            $app.Refresh()
-            if ($app.HasExited) { throw "The app closed with code $($app.ExitCode)" }
-            if ($app.MainWindowTitle -like '*README.md*') { break }
-            Start-Sleep -Milliseconds 50
-          }
-          if ($app.MainWindowTitle -notlike '*README.md*') { throw "No document after 30 s: '$($app.MainWindowTitle)'" }
-          "Document open after $($clock.ElapsedMilliseconds) ms" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
-          Stop-Process $app
+        run: ./.github/check-windows-app.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-screenshot
+          path: windows-screenshot.png
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
           name: mark-dawn-setup

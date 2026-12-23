@@ -1,6 +1,6 @@
 import { effect } from '@preact/signals'
 import { useEffect, useRef } from 'preact/hooks'
-import { active, edit, finding, jump, openPath, rendered, setMode, type Doc } from '../state'
+import { active, edit, finding, jump, openPath, rendered, setMode, topLine, type Doc } from '../state'
 import { platform, resolvePath } from '../platform'
 import { clean, taskEdit, type Block } from '../lib/markdown'
 import { t } from '../lib/i18n'
@@ -132,6 +132,7 @@ export function Reader({ hidden }: { hidden?: boolean }) {
     const stopJump = effect(() => {
       const to = jump.value
       if (!to || view.offsetParent === null) return
+      topLine.value = to.line
       scrollTo(to.line, true)
       const at = blocks.findLastIndex((b) => b.line <= to.line)
       const el = page.children[at] as HTMLElement | undefined
@@ -149,6 +150,7 @@ export function Reader({ hidden }: { hidden?: boolean }) {
         frame = 0
         if (!owner || view.offsetParent === null) return
         owner.line = view.scrollTop < 4 ? 0 : between(view.scrollTop + pad, 'top', 'line')
+        topLine.value = owner.line
         report('reader', owner.line)
       })
     }

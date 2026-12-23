@@ -10,7 +10,7 @@ A calm Markdown reader and editor that treats Persian and English as equals. Fil
 - **Mixed Persian and English.** Every paragraph, list, table cell and editor line gets its own direction. Vazirmatn is built in, so text looks the same on every computer.
 - **Your work is safe.** Unsaved tabs come back after a crash or restart, saves are atomic, and a file changed by another program is never overwritten without asking.
 - **Old files open correctly.** UTF-8, UTF-16 and Windows-1256 are detected and kept.
-- Tabs, folder and outline sidebar, find while reading, replace, clickable task lists, HTML export, print to PDF.
+- Focus mode (`F11`), tabs, folder and outline sidebar, find while reading, replace, clickable task lists, HTML export, print to PDF.
 - Light, sepia and dark themes. English and Persian interface.
 
 | Shortcut | Action |
@@ -21,6 +21,8 @@ A calm Markdown reader and editor that treats Persian and English as equals. Fil
 | `Ctrl+B` `Ctrl+I` `Ctrl+K` | Bold, italic, link |
 | `Ctrl+1` to `Ctrl+4` | Heading level |
 | `Ctrl+Shift+E` | Sidebar |
+| `Ctrl+Shift+T` | Reopen a closed tab |
+| `Shift+Space` | Persian half-space |
 | `Ctrl+,` | Settings |
 
 ## Development

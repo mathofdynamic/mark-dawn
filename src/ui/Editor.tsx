@@ -6,7 +6,7 @@ import { defaultKeymap, history, historyKeymap, indentLess, indentMore } from '@
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { indentUnit, syntaxHighlighting } from '@codemirror/language'
 import { languages } from '@codemirror/language-data'
-import { active, cursor, finding, jump, live, type Doc } from '../state'
+import { active, cursor, finding, jump, live, topLine, type Doc } from '../state'
 import { settings } from '../settings'
 import { t } from '../lib/i18n'
 import { tokens } from '../lib/tokens'
@@ -92,6 +92,16 @@ const lineEdge = (end: boolean, extend: boolean) => (view: EditorView) => {
   return true
 }
 
+/** Shift+Space joins Persian word parts («می‌روم»). After Latin text it stays a normal space. */
+const halfSpace = (view: EditorView) => {
+  view.dispatch(view.state.changeByRange(({ from, to }) => {
+    const before = view.state.sliceDoc(Math.max(0, from - 1), from)
+    const insert = before === '\u200c' ? '' : /[\u0600-\u06FF\uFB50-\uFDFF]/.test(before) ? '\u200c' : ' '
+    return { changes: { from, to, insert }, range: EditorSelection.cursor(from + insert.length) }
+  }), { userEvent: 'input.type', scrollIntoView: true })
+  return true
+}
+
 const gutter = new Compartment()
 const hint = new Compartment()
 const extensions = (): Extension[] => [
@@ -112,6 +122,7 @@ const extensions = (): Extension[] => [
       },
       shift: indentLess,
     },
+    { key: 'Shift-Space', run: halfSpace },
     { key: 'End', run: lineEdge(true, false), shift: lineEdge(true, true) },
     { key: 'Home', run: lineEdge(false, false), shift: lineEdge(false, true) },
     ...historyKeymap, ...defaultKeymap.filter((k) => k.key !== 'Mod-/' && k.key !== 'Mod-i'),
@@ -189,6 +200,7 @@ export default function Editor({ hidden }: { hidden?: boolean }) {
     const stopJump = effect(() => {
       const to = jump.value
       if (!to || !visible()) return
+      topLine.value = to.line
       const line = view.state.doc.line(Math.min(to.line + 1, view.state.doc.lines))
       view.dispatch({ selection: { anchor: line.to }, effects: EditorView.scrollIntoView(line.from, { y: 'start', yMargin: pad }) })
       view.focus()
@@ -204,6 +216,7 @@ export default function Editor({ hidden }: { hidden?: boolean }) {
         const block = view.lineBlockAtHeight(Math.max(0, top))
         const whole = view.state.doc.lineAt(block.from).number - 1
         doc.line = view.scrollDOM.scrollTop < 4 ? 0 : whole + Math.min(1, Math.max(0, (top - block.top) / block.height))
+        topLine.value = doc.line
         report('editor', doc.line)
       })
     }

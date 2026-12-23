@@ -44,6 +44,9 @@ export const docs = signal<Doc[]>([])
 export const active = signal<Doc | null>(null)
 export const folder = signal<string | null>(null)
 export const recent = signal<string[]>([])
+/** Source line at the top of the view; the outline follows it. */
+export const topLine = signal(0)
+export const focusMode = signal(false)
 export const cursor = signal({ line: 1, column: 1 })
 export const overlay = signal<'palette' | 'settings' | 'menu' | null>(null)
 export const finding = signal<null | 'find' | 'replace'>(null)
@@ -199,9 +202,46 @@ export async function closeDoc(doc: Doc | null = active.value) {
   batch(() => {
     const at = docs.value.indexOf(doc)
     docs.value = docs.value.filter((d) => d !== doc)
+    if (doc.path.value || doc.text.value.trim()) closed.value = [...closed.value, { doc, at }].slice(-15)
     if (active.value === doc) active.value = docs.value[Math.min(at, docs.value.length - 1)] ?? null
   })
 }
+/** Closed tabs keep their text and undo history until the app quits. */
+export const closed = signal<{ doc: Doc; at: number }[]>([])
+export function reopenTab() {
+  const last = closed.value.at(-1)
+  if (!last) return
+  batch(() => {
+    closed.value = closed.value.slice(0, -1)
+    const path = last.doc.path.value
+    const already = path && docs.value.find((d) => d.path.value && same(d.path.value, path))
+    if (!already) docs.value = docs.value.toSpliced(last.at, 0, last.doc)
+    active.value = already || last.doc
+  })
+  void checkDisk()
+}
+export function moveTab(doc: Doc, to: number) {
+  const list = docs.value.filter((d) => d !== doc)
+  const at = Math.max(0, Math.min(list.length, to))
+  if (docs.value.indexOf(doc) !== at) docs.value = list.toSpliced(at, 0, doc)
+}
+export function setFocusMode(on: boolean) {
+  if (on === focusMode.value || (on && !active.value)) return
+  focusMode.value = on
+  void platform.fullscreen(on).catch(() => {})
+  if (on) say(t('Press Esc to leave focus mode'))
+}
+/** The tour is an ordinary unsaved document, so it can be edited and closed freely. */
+export async function openTour() {
+  const { default: text } = settings.value.language === 'fa' ? await import('./tour/fa.md?raw') : await import('./tour/en.md?raw')
+  const name = t('Quick tour')
+  const open = docs.value.find((d) => !d.path.value && d.name.value === name)
+  if (open) return void (active.value = open)
+  const doc = new Doc({ name, text }, 'read')
+  docs.value = [...docs.value, doc]
+  active.value = doc
+}
+
 export function cycle(by: number) {
   const list = docs.value
   if (active.value && list.length) active.value = list[(list.indexOf(active.value) + by + list.length) % list.length]
@@ -278,6 +318,8 @@ export async function restore() {
     const doc = active.value
     platform.setTitle(doc ? `${doc.dirty.value ? '• ' : ''}${doc.title} — mark-dawn` : 'mark-dawn')
   })
+  effect(() => { topLine.value = active.value?.line ?? 0 })
+  effect(() => { if (!active.value) setFocusMode(false) })
   addEventListener('focus', checkDisk)
   addEventListener('blur', persist)
   addEventListener('pagehide', persist)

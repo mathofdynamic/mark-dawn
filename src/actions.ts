@@ -1,4 +1,7 @@
-import { active, closeDoc, cycle, finding, newDoc, openDialog, openFolder, overlay, persist, rendered, save, say, setMode } from './state'
+import {
+  active, asking, closeDoc, cycle, docs, finding, focusMode, moveTab, newDoc, openDialog, openFolder, openTour, overlay, persist, rendered, reopenTab, save,
+  say, setFocusMode, setMode,
+} from './state'
 import { platform } from './platform'
 import { set, settings, stepSize } from './settings'
 import { num, t } from './lib/i18n'
@@ -13,6 +16,14 @@ export const size = (by: number) => {
   stepSize(by)
   say(t('Text size {0}', num(settings.value.size)))
 }
+export const DIRECTION = { auto: 'Direction: automatic', rtl: 'Direction: right to left', ltr: 'Direction: left to right' } as const
+export function turnDirection() {
+  const dir = active.value?.dir
+  if (!dir) return
+  dir.value = ({ auto: 'rtl', rtl: 'ltr', ltr: 'auto' } as const)[dir.value]
+  say(t(DIRECTION[dir.value]))
+}
+const shiftTab = (by: number) => active.value && moveTab(active.value, docs.value.indexOf(active.value) + by)
 export const toggleSidebar = (tab = settings.value.sidebarTab) =>
   set({ sidebar: !(settings.value.sidebar && settings.value.sidebarTab === tab), sidebarTab: tab })
 
@@ -50,10 +61,14 @@ export const actions = {
   replace: { label: 'Replace', keys: 'Ctrl+H', run: () => find('replace'), needsDoc: true },
   outline: { label: 'Outline', run: () => set({ sidebar: true, sidebarTab: 'outline' }), needsDoc: true },
   sidebar: { label: 'Show or hide sidebar', keys: 'Ctrl+Shift+E', run: () => toggleSidebar() },
+  focus: { label: 'Focus mode', keys: 'F11', run: () => setFocusMode(!focusMode.value), needsDoc: true },
+  direction: { label: 'Change text direction', run: turnDirection, needsDoc: true },
   html: { label: 'Export as HTML…', run: exportHtml, needsDoc: true },
   print: { label: 'Print or save as PDF…', run: print, needsDoc: true },
   settings: { label: 'Settings', keys: 'Ctrl+,', run: () => void (overlay.value = 'settings') },
   close: { label: 'Close tab', keys: 'Ctrl+W', run: () => void closeDoc(), needsDoc: true },
+  reopen: { label: 'Reopen closed tab', keys: 'Ctrl+Shift+T', run: reopenTab },
+  tour: { label: 'Quick tour', run: () => void openTour() },
 } satisfies Record<string, Action>
 
 const writing = () => active.value && active.value.mode.value !== 'read'
@@ -62,6 +77,14 @@ const format = (act: (run: typeof import('./commands')) => void) => () => void i
 /** Uses physical keys: with a Persian keyboard, Ctrl+B still arrives as KeyB. */
 export function keyboard(event: KeyboardEvent) {
   if (event.defaultPrevented && !event.ctrlKey && !event.metaKey) return
+  if (event.key === 'F11') {
+    event.preventDefault()
+    return setFocusMode(!focusMode.value)
+  }
+  if (event.key === 'Escape' && focusMode.value && !overlay.value && !finding.value && !asking.value) {
+    event.preventDefault()
+    return setFocusMode(false)
+  }
   const ctrl = event.ctrlKey || event.metaKey
   if (!ctrl || event.altKey) return
   const id = `${event.shiftKey ? 'Shift+' : ''}${event.code}`
@@ -72,6 +95,7 @@ export function keyboard(event: KeyboardEvent) {
     KeyP: () => (overlay.value = overlay.value === 'palette' ? null : 'palette'), 'Shift+KeyP': () => (overlay.value = 'palette'),
     KeyF: actions.find.run, KeyH: actions.replace.run, Comma: () => (overlay.value = overlay.value === 'settings' ? null : 'settings'),
     KeyE: () => setMode(active.value?.mode.value === 'read' ? 'edit' : 'read'), Backslash: () => setMode(active.value?.mode.value === 'split' ? 'edit' : 'split'),
+    'Shift+KeyT': reopenTab, 'Shift+PageUp': () => shiftTab(-1), 'Shift+PageDown': () => shiftTab(1),
     'Shift+KeyE': actions.sidebar.run, Tab: () => cycle(1), 'Shift+Tab': () => cycle(-1),
     Equal: () => size(1), 'Shift+Equal': () => size(1), NumpadAdd: () => size(1), Minus: () => size(-1), NumpadSubtract: () => size(-1), Digit0: () => set({ size: 17 }),
     KeyB: writing() && format((r) => r.wrap('**')), KeyI: writing() && format((r) => r.wrap('*')), KeyK: writing() && format((r) => r.link()),

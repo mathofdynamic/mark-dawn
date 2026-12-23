@@ -118,6 +118,17 @@ kbd { font: 11.5px var(--ui); color: var(--faint); white-space: nowrap; }
 .foldername b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hint { padding: 8px 10px; color: var(--faint); } .hint .btn { margin-top: 12px; }
 
+.row.here { color: var(--ink); font-weight: 600; box-shadow: inset 2px 0 0 var(--amber); border-radius: 0 6px 6px 0; }
+[dir='rtl'] .row.here { box-shadow: inset -2px 0 0 var(--amber); border-radius: 6px 0 0 6px; }
+
+/* Focus mode: only the text. The way out appears when the pointer nears the top. */
+.focused .format { display: none; }
+.focused [data-mode='edit'] .find, .focused [data-mode='split'] .find { top: 10px; }
+.leave { position: fixed; z-index: 12; top: 10px; left: 50%; translate: -50%; height: 32px; padding: 0 16px; border-radius: 16px; background: var(--raised); box-shadow: var(--shadow), 0 0 0 1px var(--line); color: var(--soft); opacity: 0; transition: opacity 0.15s; }
+.leave::before { content: ''; position: absolute; inset: -10px -160px; z-index: -1; }
+.leave:hover, .leave:focus-visible { opacity: 1; color: var(--ink); }
+@media (hover: none) { .leave { opacity: 0.85; } }
+
 /* Work area */
 .work { flex: 1; min-width: 0; display: flex; position: relative; }
 .pane, .writing { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; position: relative; }
@@ -153,6 +164,7 @@ kbd { font: 11.5px var(--ui); color: var(--faint); white-space: nowrap; }
 .start { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 26px; }
 .start .btn { height: 40px; padding: 0 20px; font-size: 14px; }
 .hello > .drop { font-size: 13px; margin-top: 12px; }
+.tourlink { margin-top: 22px; color: var(--accent); font-weight: 550; text-decoration: underline; text-underline-offset: 4px; text-decoration-color: color-mix(in oklab, var(--accent) 40%, transparent); } .tourlink:hover { text-decoration-color: currentColor; }
 .hello section { margin-top: 38px; } .hello h2 { font-size: 13px; font-weight: 600; color: var(--soft); margin-bottom: 4px; }
 .hello .row { margin-inline: -10px; width: calc(100% + 20px); min-height: 34px; color: var(--ink); }
 .row small, .choice small { color: var(--faint); margin-inline-start: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 50%; }

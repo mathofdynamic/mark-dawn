@@ -27,6 +27,8 @@ export const fa: Record<string, string> = {
   'This file changed on disk.': 'این فایل روی دیسک تغییر کرده است.', 'Another program saved a newer version of “{0}”.': 'برنامهٔ دیگری نسخهٔ تازه‌تری از «{0}» ذخیره کرده است.', 'Load that version': 'بارگذاری آن نسخه', 'Keep mine and overwrite': 'نگه داشتن نسخهٔ من',
   'Could not open “{0}”.': '«{0}» باز نشد.', 'Could not save “{0}”.': '«{0}» ذخیره نشد.', 'Could not find “{0}”.': '«{0}» پیدا نشد.', 'This file no longer exists.': 'این فایل دیگر وجود ندارد.', 'Text size {0}': 'اندازهٔ متن {0}', 'Exported': 'خروجی ساخته شد',
   'Something went wrong while showing this document.': 'هنگام نمایش سند خطایی رخ داد.', 'Dismiss': 'بستن پیام',
+  'Focus mode': 'حالت تمرکز', 'Leave focus mode': 'خروج از حالت تمرکز', 'Press Esc to leave focus mode': 'برای خروج از حالت تمرکز، Esc را بزنید',
+  'Reopen closed tab': 'باز کردن دوبارهٔ زبانهٔ بسته‌شده', 'Quick tour': 'آشنایی سریع',
 }
 
 export function t(key: string, ...args: string[]): string {

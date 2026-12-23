@@ -1,0 +1,55 @@
+# Opens the built app like a person would, times it, and keeps a screenshot. Used by the Windows workflow.
+$ErrorActionPreference = 'Stop'
+$samples = Join-Path $PWD 'src\samples'
+
+function Wait-Title($process, $text, $seconds = 40) {
+  $clock = [Diagnostics.Stopwatch]::StartNew()
+  while ($clock.Elapsed.TotalSeconds -lt $seconds) {
+    $process.Refresh()
+    if ($process.HasExited) { throw "The app closed with code $($process.ExitCode)" }
+    if ($process.MainWindowTitle -like "*$text*") { return $clock.ElapsedMilliseconds }
+    Start-Sleep -Milliseconds 20
+  }
+  throw "No '$text' after $seconds s. Title: '$($process.MainWindowTitle)'"
+}
+
+# Install silently, then test the installed copy rather than the build output.
+$setup = Get-ChildItem 'src-tauri\target\release\bundle\nsis\*.exe' | Select-Object -First 1
+Start-Process $setup.FullName -ArgumentList '/S' -Wait
+$exe = Join-Path $env:LOCALAPPDATA 'mark-dawn\mark-dawn.exe'
+if (-not (Test-Path $exe)) { throw "Not installed at $exe" }
+
+$times = foreach ($run in 1..3) {
+  $app = Start-Process $exe -ArgumentList "`"$samples\mixed.md`"" -PassThru
+  Wait-Title $app 'mixed.md'
+  if ($run -lt 3) {
+    Start-Sleep -Seconds 2
+    [void]$app.CloseMainWindow()
+    if (-not $app.WaitForExit(10000)) { throw 'The app did not close.' }
+  }
+}
+
+Start-Sleep -Seconds 3
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+$area = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+$image = New-Object Drawing.Bitmap $area.Width, $area.Height
+[Drawing.Graphics]::FromImage($image).CopyFromScreen($area.Location, [Drawing.Point]::Empty, $area.Size)
+$image.Save((Join-Path $PWD 'windows-screenshot.png'))
+
+# A second launch must reuse the open window.
+Start-Process $exe -ArgumentList "`"$samples\guide.md`""
+[void](Wait-Title $app 'guide.md')
+Start-Sleep -Seconds 1
+$count = @(Get-Process mark-dawn).Count
+if ($count -ne 1) { throw "Expected one app process, found $count" }
+
+$size = [math]::Round($setup.Length / 1MB, 1)
+@"
+| Check | Result |
+| --- | --- |
+| Installer size | $size MB |
+| Document open, first start | $($times[0]) ms |
+| Document open, next starts | $($times[1]) ms, $($times[2]) ms |
+| Second file opens in the same window | yes |
+"@ | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+Stop-Process $app

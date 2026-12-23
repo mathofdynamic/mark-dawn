@@ -3,6 +3,7 @@
 use mark_dawn_core::{self as core, Entry, FileData, Session, Written};
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
+use tauri_plugin_window_state::StateFlags;
 
 type Reply<T> = Result<T, String>;
 
@@ -73,6 +74,11 @@ fn main() {
                 let _ = window.emit("open-files", files);
             }
         }))
+        .plugin(
+            tauri_plugin_window_state::Builder::default()
+                .with_state_flags(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED)
+                .build(),
+        )
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![read_file, write_file, file_stamp, list_folder, save_session])
