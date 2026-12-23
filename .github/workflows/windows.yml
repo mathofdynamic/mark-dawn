@@ -6,6 +6,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   test:
@@ -38,6 +39,12 @@ jobs:
       - name: Install the app and use it
         shell: pwsh
         run: ./.github/check-windows-app.ps1
+      # Temporary: compare start-up with the build before the speed work.
+      - run: gh run download 51407687115 -n mark-dawn-setup -D previous
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - shell: pwsh
+        run: ./.github/compare-start.ps1
       - uses: actions/upload-artifact@v4
         if: always()
         with:

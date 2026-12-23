@@ -1,8 +1,13 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use mark_dawn_core::{self as core, Entry, FileData, Session, Written};
-use std::path::{Path, PathBuf};
-use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+    sync::Mutex,
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
+use tauri::{window::Color, AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_window_state::StateFlags;
 
 type Reply<T> = Result<T, String>;
@@ -86,34 +91,119 @@ fn files_from(app: &AppHandle, args: impl IntoIterator<Item = String>, folder: &
         .collect()
 }
 
+/// Milliseconds since 1970 at each step of starting; written out when MARK_DAWN_TIMING names a file.
+#[derive(Clone, Copy, Default, serde::Serialize)]
+struct Steps {
+    main: u128,
+    setup: u128,
+    window: u128,
+}
+
+fn now() -> u128 {
+    SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis()
+}
+
+struct Start {
+    warm: bool,
+    steps: Mutex<Steps>,
+}
+
+#[tauri::command]
+fn ready(app: AppHandle, start: State<'_, Start>, opened: f64, drawn: f64) {
+    if start.warm {
+        app.exit(0);
+    } else if let Some(file) = std::env::var_os("MARK_DAWN_TIMING") {
+        let steps = start.steps.lock().map(|steps| *steps).unwrap_or_default();
+        let _ = std::fs::write(file, serde_json::json!({ "steps": steps, "opened": opened, "drawn": drawn }).to_string());
+    }
+}
+
+/// Reopened tabs travel with the page. Beyond this size the page asks for the rest itself.
+const TABS_WITH_PAGE: usize = 5 * 1024 * 1024;
+
+fn tabs_on_disk(app: &AppHandle, session: &Session) -> HashMap<String, FileData> {
+    let mut size = 0;
+    let mut files = HashMap::new();
+    for path in session.tabs.iter().filter_map(|tab| tab.path.as_ref()) {
+        let length = std::fs::metadata(path).map_or(0, |info| info.len() as usize);
+        if size + length > TABS_WITH_PAGE {
+            continue;
+        }
+        if let Ok(file) = open(app, Path::new(path)) {
+            size += length;
+            files.insert(path.clone(), file);
+        }
+    }
+    files
+}
+
+fn background(theme: &str) -> Color {
+    match theme {
+        "dark" => Color(0x14, 0x15, 0x1d, 0xff),
+        "sepia" => Color(0xf6, 0xee, 0xe0, 0xff),
+        _ => Color(0xfb, 0xfb, 0xfd, 0xff),
+    }
+}
+
 fn main() {
-    tauri::Builder::default()
+    let steps = Mutex::new(Steps { main: now(), ..Steps::default() });
+    // The installer runs the app once like this, unseen, so Windows prepares its browser engine
+    // during installation instead of on the first real start.
+    let warm = std::env::args().any(|arg| arg == "--warm-up");
+    let mut builder = tauri::Builder::default();
+    if !warm {
         // A second launch hands its file to the window that is already open.
-        .plugin(tauri_plugin_single_instance::init(|app, args, folder| {
-            let files = files_from(app, args, Path::new(&folder));
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.unminimize();
-                let _ = window.set_focus();
-                let _ = window.emit("open-files", files);
-            }
-        }))
-        .plugin(
-            tauri_plugin_window_state::Builder::default()
-                .with_state_flags(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED)
-                .build(),
-        )
+        builder = builder
+            .plugin(tauri_plugin_single_instance::init(|app, args, folder| {
+                let files = files_from(app, args, Path::new(&folder));
+                if let Some(window) = app.get_webview_window("main") {
+                    let _ = window.unminimize();
+                    let _ = window.set_focus();
+                    let _ = window.emit("open-files", files);
+                }
+            }))
+            .plugin(
+                tauri_plugin_window_state::Builder::default()
+                    .with_state_flags(StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED)
+                    .build(),
+            );
+    }
+    builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .manage(Start { warm, steps })
         .invoke_handler(tauri::generate_handler![
-            read_file, write_file, file_stamp, file_changed, import_image, save_image, list_folder, save_session
+            read_file, write_file, file_stamp, file_changed, import_image, save_image, list_folder, save_session, ready
         ])
-        .setup(|app| {
+        .setup(move |app| {
+            if warm {
+                WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
+                    .visible(false)
+                    .skip_taskbar(true)
+                    .focused(false)
+                    .initialization_script("window.__BOOT__ = { warm: true }")
+                    .build()?;
+                // Never hold up the installer if the engine cannot start.
+                let handle = app.handle().clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_secs(25));
+                    handle.exit(0);
+                });
+                return Ok(());
+            }
+            if let Ok(mut steps) = app.state::<Start>().steps.lock() {
+                steps.setup = now();
+            }
             let handle = app.handle();
             let folder = std::env::current_dir().unwrap_or_default();
-            // The first document travels with the page, so it is on screen without waiting for messages.
+            let session = session_path(handle).ok().and_then(|path| core::load_session(&path));
+            let theme = session.as_ref().map(|session| session.theme.clone()).unwrap_or_default();
+            // Documents travel with the page, so they are on screen without waiting for messages.
             let boot = serde_json::json!({
-                "session": session_path(handle).ok().and_then(|path| core::load_session(&path)),
+                "disk": session.as_ref().map(|session| tabs_on_disk(handle, session)),
+                "session": session,
                 "files": files_from(handle, std::env::args(), &folder),
+                "timing": std::env::var_os("MARK_DAWN_TIMING").is_some(),
             });
             // On small screens the first window must still fit; later sizes are remembered.
             let (width, height) = app.primary_monitor()?.map_or((1180.0, 800.0), |monitor| {
@@ -122,11 +212,15 @@ fn main() {
             });
             WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
                 .title("mark-dawn")
+                .background_color(background(&theme))
                 .inner_size(width, height)
                 .center()
                 .min_inner_size(420.0, 360.0)
                 .initialization_script(format!("window.__BOOT__ = {boot}"))
                 .build()?;
+            if let Ok(mut steps) = app.state::<Start>().steps.lock() {
+                steps.window = now();
+            }
             Ok(())
         })
         .run(tauri::generate_context!())

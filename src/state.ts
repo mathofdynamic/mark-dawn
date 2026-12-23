@@ -1,7 +1,7 @@
 import { batch, computed, effect, signal, type Signal } from '@preact/signals'
 import type { EditorState, TransactionSpec } from '@codemirror/state'
 import { Conflict, platform, type FileData, type Session } from './platform'
-import { set, settings, type Mode } from './settings'
+import { set, settings, theme, type Mode } from './settings'
 import { render } from './lib/markdown'
 import type { DirMode } from './lib/direction'
 import { t } from './lib/i18n'
@@ -321,15 +321,16 @@ const snapshot = (): Session => ({
   active: active.value ? docs.value.indexOf(active.value) : -1,
   folder: folder.value,
   recent: recent.value,
+  theme: theme.value,
 })
 export const persist = () => platform.saveSession(snapshot()).catch((e) => console.error('session', e))
 
 export async function restore() {
-  const { session, files } = await platform.boot()
+  const { session, files, disk } = await platform.boot()
   if (session) {
     const tabs = await Promise.all(
       session.tabs.map(async (tab) => {
-        const file = tab.path ? await platform.read(tab.path).catch(() => null) : null
+        const file = tab.path ? (disk?.[tab.path] ?? (await platform.read(tab.path).catch(() => null))) : null
         if (tab.draft === null && !file) return say(t('Could not find “{0}”.', tab.name), true), null
         const doc = new Doc(file ?? { path: tab.path ?? undefined, name: tab.name, stamp: tab.stamp }, tab.mode as Mode)
         if (tab.draft !== null) {

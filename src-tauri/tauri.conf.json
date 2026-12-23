@@ -22,6 +22,6 @@
     "targets": ["nsis"],
     "icon": ["icons/icon.png", "icons/icon.ico"],
     "fileAssociations": [{ "ext": ["md", "markdown"], "name": "Markdown document", "role": "Editor" }],
-    "windows": { "nsis": { "installMode": "currentUser" }, "webviewInstallMode": { "type": "downloadBootstrapper" } }
+    "windows": { "nsis": { "installMode": "currentUser", "installerHooks": "windows/hooks.nsh" }, "webviewInstallMode": { "type": "downloadBootstrapper" } }
   }
 }
