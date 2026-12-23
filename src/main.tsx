@@ -1,10 +1,12 @@
-import React from 'react'
-import ReactDOM from 'react-dom/client'
-import App from './App'
+import { render } from 'preact'
 import './styles/app.css'
+import './styles/prose.css'
+import './styles/editor.css'
+import { start } from './platform'
+import { restore } from './state'
+import { Shell } from './ui/Shell'
 
-ReactDOM.createRoot(document.getElementById('root')!).render(
-  <React.StrictMode>
-    <App />
-  </React.StrictMode>
-)
+await start()
+await restore().catch((e) => console.error('restore', e))
+render(<Shell />, document.getElementById('app')!)
+performance.mark('app-ready')

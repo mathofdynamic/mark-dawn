@@ -1,0 +1,87 @@
+import { active, closeDoc, cycle, finding, newDoc, openDialog, openFolder, overlay, persist, rendered, save, say, setMode } from './state'
+import { platform } from './platform'
+import { set, settings, stepSize } from './settings'
+import { num, t } from './lib/i18n'
+
+export interface Action { label: string; keys?: string; run: () => void; needsDoc?: boolean }
+export const find = (kind: 'find' | 'replace' = 'find') => {
+  if (!active.value) return
+  if (kind === 'replace' && active.value.mode.value === 'read') setMode('edit')
+  finding.value = kind
+}
+export const size = (by: number) => {
+  stepSize(by)
+  say(t('Text size {0}', num(settings.value.size)))
+}
+export const toggleSidebar = (tab = settings.value.sidebarTab) =>
+  set({ sidebar: !(settings.value.sidebar && settings.value.sidebarTab === tab), sidebarTab: tab })
+
+export async function exportHtml() {
+  const doc = active.value
+  if (!doc) return
+  const path = await platform.pickSave(`${doc.title.replace(/\.(md|markdown|txt)$/i, '')}.html`, 'html')
+  if (!path) return
+  const { exportPage } = await import('./lib/export')
+  try {
+    await platform.write(path, exportPage(doc.title, rendered.value), 'UTF-8', '\n', null)
+    say(t('Exported'))
+  } catch (e) { say(String(e), true) }
+}
+/** Printing always uses the reading view, whatever is on screen. */
+export const print = () => {
+  overlay.value = null
+  document.body.classList.add('printing')
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    window.print()
+    document.body.classList.remove('printing')
+  }))
+}
+
+export const actions = {
+  new: { label: 'New document', keys: 'Ctrl+N', run: newDoc },
+  open: { label: 'Open file…', keys: 'Ctrl+O', run: openDialog },
+  folder: { label: 'Open folder…', keys: 'Ctrl+Shift+O', run: openFolder },
+  save: { label: 'Save', keys: 'Ctrl+S', run: () => void save().then((ok) => ok && say(t('Saved'))), needsDoc: true },
+  saveAs: { label: 'Save as…', keys: 'Ctrl+Shift+S', run: () => void save(undefined, true).then((ok) => ok && say(t('Saved'))), needsDoc: true },
+  read: { label: 'Read', keys: 'Ctrl+E', run: () => setMode('read'), needsDoc: true },
+  edit: { label: 'Edit', keys: 'Ctrl+E', run: () => setMode('edit'), needsDoc: true },
+  split: { label: 'Split', keys: 'Ctrl+\\', run: () => setMode('split'), needsDoc: true },
+  find: { label: 'Find', keys: 'Ctrl+F', run: () => find(), needsDoc: true },
+  replace: { label: 'Replace', keys: 'Ctrl+H', run: () => find('replace'), needsDoc: true },
+  outline: { label: 'Outline', run: () => set({ sidebar: true, sidebarTab: 'outline' }), needsDoc: true },
+  sidebar: { label: 'Show or hide sidebar', keys: 'Ctrl+Shift+E', run: () => toggleSidebar() },
+  html: { label: 'Export as HTML…', run: exportHtml, needsDoc: true },
+  print: { label: 'Print or save as PDF…', run: print, needsDoc: true },
+  settings: { label: 'Settings', keys: 'Ctrl+,', run: () => void (overlay.value = 'settings') },
+  close: { label: 'Close tab', keys: 'Ctrl+W', run: () => void closeDoc(), needsDoc: true },
+} satisfies Record<string, Action>
+
+const writing = () => active.value && active.value.mode.value !== 'read'
+const format = (act: (run: typeof import('./commands')) => void) => () => void import('./commands').then(act)
+
+/** Uses physical keys: with a Persian keyboard, Ctrl+B still arrives as KeyB. */
+export function keyboard(event: KeyboardEvent) {
+  if (event.defaultPrevented && !event.ctrlKey && !event.metaKey) return
+  const ctrl = event.ctrlKey || event.metaKey
+  if (!ctrl || event.altKey) return
+  const id = `${event.shiftKey ? 'Shift+' : ''}${event.code}`
+  if (overlay.value === 'settings' && id !== 'Comma') return
+  const map: Record<string, (() => void) | false | null | undefined> = {
+    KeyN: actions.new.run, KeyO: actions.open.run, 'Shift+KeyO': actions.folder.run,
+    KeyS: actions.save.run, 'Shift+KeyS': actions.saveAs.run, KeyW: actions.close.run,
+    KeyP: () => (overlay.value = overlay.value === 'palette' ? null : 'palette'), 'Shift+KeyP': () => (overlay.value = 'palette'),
+    KeyF: actions.find.run, KeyH: actions.replace.run, Comma: () => (overlay.value = overlay.value === 'settings' ? null : 'settings'),
+    KeyE: () => setMode(active.value?.mode.value === 'read' ? 'edit' : 'read'), Backslash: () => setMode(active.value?.mode.value === 'split' ? 'edit' : 'split'),
+    'Shift+KeyE': actions.sidebar.run, Tab: () => cycle(1), 'Shift+Tab': () => cycle(-1),
+    Equal: () => size(1), 'Shift+Equal': () => size(1), NumpadAdd: () => size(1), Minus: () => size(-1), NumpadSubtract: () => size(-1), Digit0: () => set({ size: 17 }),
+    KeyB: writing() && format((r) => r.wrap('**')), KeyI: writing() && format((r) => r.wrap('*')), KeyK: writing() && format((r) => r.link()),
+    Digit1: writing() && format((r) => r.lines('h1')), Digit2: writing() && format((r) => r.lines('h2')),
+    Digit3: writing() && format((r) => r.lines('h3')), Digit4: writing() && format((r) => r.lines('h4')),
+  }
+  const act = map[id]
+  if (!act) return
+  event.preventDefault()
+  event.stopPropagation()
+  act()
+}
+addEventListener('beforeunload', () => void persist())

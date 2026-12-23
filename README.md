@@ -2,65 +2,44 @@
 
 # mark-dawn
 
-mark-dawn is a small desktop app for writing and reading Markdown. The current app is a native Rust rewrite with a split editor and live preview.
+A calm Markdown reader and editor that treats Persian and English as equals. Files open ready to read; one key switches to writing.
 
-## Features
+## What it does
 
-- Live Markdown preview with headings, links, lists, tables, quotes, code, and images
-- Write, Split, and Read views with a resizable divider in Split
-- Settings (`Ctrl+,`) for interface language and font, theme contrast, popup opacity and blur, and editor preferences
-- 19 preset palettes, a system theme, and a custom theme with editable colors
-- English and Persian interface options, plus right-to-left document editing and preview
-- SOLO mode for editing plain paragraphs, headings, and list items in the rendered document
-- New, open, save, save as, drag and drop, and opening a file from the command line
-- Formatting toolbar, Find & Replace, document outline, command palette, and linked scrolling
-- Markdown table insertion and spreadsheet paste, smart lists, footnotes, table of contents, and HTML export
-- System font selection and adjustable text size
-- Optional `.md` and `.markdown` file association on Windows
+- **Read, Edit, Split.** `Ctrl+E` switches between reading and editing at the same place in the text. `Ctrl+\` shows both.
+- **Mixed Persian and English.** Every paragraph, list, table cell and editor line gets its own direction. Vazirmatn is built in, so text looks the same on every computer.
+- **Your work is safe.** Unsaved tabs come back after a crash or restart, saves are atomic, and a file changed by another program is never overwritten without asking.
+- **Old files open correctly.** UTF-8, UTF-16 and Windows-1256 are detected and kept.
+- Tabs, folder and outline sidebar, find while reading, replace, clickable task lists, HTML export, print to PDF.
+- Light, sepia and dark themes. English and Persian interface.
 
-## Run and build
-
-Install the stable Rust toolchain, then run the app from the repository root:
-
-```sh
-cargo run
-```
-
-Open a Markdown file on launch:
-
-```sh
-cargo run -- path/to/document.md
-```
-
-Build an optimized binary:
-
-```sh
-cargo build --release
-```
-
-On Windows, the executable is `target/release/mark-dawn.exe`.
-
-## Windows installer and updates
-
-Build the installable setup file with:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\packaging\build-installer.ps1
-```
-
-The versioned installer is written to `artifacts/windows/mark-dawn-Setup-<version>.exe`. It upgrades the existing mark-dawn installation in its current folder, including the earlier Electron install, and creates Start menu and desktop shortcuts. It leaves user documents and settings outside the install folder untouched. For each release, bump the version in `Cargo.toml`, run the same command, and distribute the new setup file. The installer identity and upgrade location stay stable across releases.
-
-## Tech stack
-
-| Layer | Technology |
+| Shortcut | Action |
 | --- | --- |
-| Language | Rust |
-| Desktop UI | eframe and egui |
-| Markdown parser | pulldown-cmark |
-| File dialogs | rfd |
+| `Ctrl+E` / `Ctrl+\` | Read or edit / split view |
+| `Ctrl+P` | Find any command, file or heading |
+| `Ctrl+F` / `Ctrl+H` | Find / replace |
+| `Ctrl+B` `Ctrl+I` `Ctrl+K` | Bold, italic, link |
+| `Ctrl+1` to `Ctrl+4` | Heading level |
+| `Ctrl+Shift+E` | Sidebar |
+| `Ctrl+,` | Settings |
 
-The repository also retains the earlier Electron and React implementation and its packaged build under `electron/`, `src/*.tsx`, and `dist/` for reference and local comparison. Cargo is the build and launch path for the current app.
+## Development
 
-## License
+```sh
+npm install
+npm run dev          # the interface in a browser, with sample files
+npm test             # Markdown, direction, search and formatting tests
+npm run tauri dev    # the desktop app (needs Rust)
+npm run tauri build  # the Windows installer
+cargo test --manifest-path src-tauri/core/Cargo.toml   # file handling tests
+```
 
-MIT
+| Path | Contents |
+| --- | --- |
+| `src/lib` | Direction, Markdown, search and formatting. No UI code |
+| `src/ui` | Interface components |
+| `src/state.ts` | Open documents, saving, sessions |
+| `src/platform.ts` | The only code that talks to the computer or the browser |
+| `src-tauri/core` | File access, encodings and atomic saves |
+
+The interface uses Preact and CodeMirror 6 inside a Tauri 2 window.

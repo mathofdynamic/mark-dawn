@@ -1,0 +1,222 @@
+import { effect } from '@preact/signals'
+import { useEffect, useRef } from 'preact/hooks'
+import { Compartment, EditorSelection, EditorState, RangeSetBuilder, StateEffect, StateField, type Extension, type Text } from '@codemirror/state'
+import { Decoration, drawSelection, dropCursor, EditorView, highlightActiveLine, keymap, lineNumbers, placeholder, type DecorationSet } from '@codemirror/view'
+import { defaultKeymap, history, historyKeymap, indentLess, indentMore } from '@codemirror/commands'
+import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
+import { indentUnit, syntaxHighlighting } from '@codemirror/language'
+import { languages } from '@codemirror/language-data'
+import { active, cursor, finding, jump, live, type Doc } from '../state'
+import { settings } from '../settings'
+import { t } from '../lib/i18n'
+import { tokens } from '../lib/tokens'
+import { lineDirs, type DirMode } from '../lib/direction'
+import { tableFromTsv } from '../lib/format'
+import type { Span } from '../lib/search'
+import { drives, follow, isDriver, report } from './sync'
+
+// ---- Direction: each line gets its own, so Persian and English lines each read correctly.
+const setDir = StateEffect.define<DirMode>()
+const lineMark = (dir: string) => Decoration.line({ attributes: { dir } })
+const RTL = lineMark('rtl')
+const LTR = lineMark('ltr')
+function dirMarks(doc: Text, mode: DirMode): DecorationSet {
+  const builder = new RangeSetBuilder<Decoration>()
+  const dirs = mode === 'auto' ? lineDirs(doc.iterLines()) : null
+  let n = 0
+  let pos = 0
+  for (const line of doc.iterLines()) {
+    builder.add(pos, pos, (dirs ? dirs[n++] : mode) === 'rtl' ? RTL : LTR)
+    pos += line.length + 1
+  }
+  return builder.finish()
+}
+const direction = StateField.define<{ mode: DirMode; marks: DecorationSet }>({
+  create: (state) => ({ mode: 'auto', marks: dirMarks(state.doc, 'auto') }),
+  update(value, tr) {
+    let mode = value.mode
+    for (const e of tr.effects) if (e.is(setDir)) mode = e.value
+    return tr.docChanged || mode !== value.mode ? { mode, marks: dirMarks(tr.newDoc, mode) } : value
+  },
+  provide: (f) => EditorView.decorations.from(f, (v) => v.marks),
+})
+
+// ---- Search highlights
+export const setMatches = StateEffect.define<{ spans: Span[]; current: number }>()
+const hit = Decoration.mark({ class: 'hit' })
+const hitNow = Decoration.mark({ class: 'hit now' })
+const matches = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update(value, tr) {
+    for (const e of tr.effects)
+      if (e.is(setMatches)) return Decoration.set(e.value.spans.map(([a, b], i) => (i === e.value.current ? hitNow : hit).range(a, b)))
+    return value.map(tr.changes)
+  },
+  provide: (f) => EditorView.decorations.from(f),
+})
+
+const LIST = /^\s*(?:[-+*]|\d{1,9}[.)])\s/
+const paste = EditorView.domEventHandlers({
+  paste(event, view) {
+    const text = event.clipboardData?.getData('text/plain') ?? ''
+    const { from, to, empty } = view.state.selection.main
+    const table = tableFromTsv(text)
+    if (table) {
+      view.dispatch(view.state.replaceSelection(table), { userEvent: 'input.paste', scrollIntoView: true })
+    } else if (!empty && /^https?:\/\/\S+$/.test(text.trim()) && !view.state.sliceDoc(from, to).includes('\n')) {
+      view.dispatch({ changes: { from, to, insert: `[${view.state.sliceDoc(from, to)}](${text.trim()})` }, userEvent: 'input.paste' })
+    } else return false
+    event.preventDefault()
+    return true
+  },
+})
+
+/**
+ * Home and End go to where the text starts and ends. The default follows the visual
+ * edge, which in «سلام word» lands before "word" instead of after it.
+ */
+const lineEdge = (end: boolean, extend: boolean) => (view: EditorView) => {
+  const { state } = view
+  view.dispatch({
+    selection: EditorSelection.create(state.selection.ranges.map((range) => {
+      const line = state.doc.lineAt(range.head)
+      const edge = end ? line.to : line.from
+      const here = view.coordsAtPos(range.head, range.assoc || (end ? 1 : -1))
+      const there = view.coordsAtPos(edge, end ? -1 : 1)
+      const sameRow = !here || !there || Math.abs(here.top - there.top) < (here.bottom - here.top) / 2
+      const to = sameRow ? EditorSelection.cursor(edge, end ? -1 : 1) : view.moveToLineBoundary(range, end)
+      return extend ? EditorSelection.range(range.anchor, to.head) : to
+    }), state.selection.mainIndex),
+    scrollIntoView: true, userEvent: 'select',
+  })
+  return true
+}
+
+const gutter = new Compartment()
+const hint = new Compartment()
+const extensions = (): Extension[] => [
+  history(), drawSelection(), dropCursor(), EditorView.lineWrapping, EditorState.allowMultipleSelections.of(true),
+  EditorView.perLineTextDirection.of(true), highlightActiveLine(), indentUnit.of('  '),
+  gutter.of(settings.peek().lineNumbers ? lineNumbers() : []), hint.of(placeholder(t('Start writing…'))),
+  EditorView.contentAttributes.of({ spellcheck: 'true', 'aria-label': 'Markdown' }),
+  markdown({ base: markdownLanguage, codeLanguages: languages }), syntaxHighlighting(tokens),
+  direction, matches, paste,
+  keymap.of([
+    {
+      key: 'Tab',
+      run: (view) => {
+        const { state } = view
+        if (!state.selection.main.empty || LIST.test(state.doc.lineAt(state.selection.main.head).text)) return indentMore(view)
+        view.dispatch(state.replaceSelection('  '))
+        return true
+      },
+      shift: indentLess,
+    },
+    { key: 'End', run: lineEdge(true, false), shift: lineEdge(true, true) },
+    { key: 'Home', run: lineEdge(false, false), shift: lineEdge(false, true) },
+    ...historyKeymap, ...defaultKeymap.filter((k) => k.key !== 'Mod-/' && k.key !== 'Mod-i'),
+  ]),
+]
+
+export const editorView: { current: EditorView | null } = { current: null }
+
+export default function Editor({ hidden }: { hidden?: boolean }) {
+  const host = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    let doc: Doc | null = null
+    const view = new EditorView({
+      parent: host.current!,
+      state: EditorState.create({ extensions: extensions() }),
+      dispatchTransactions(trs, view) {
+        view.update(trs)
+        if (!doc) return
+        if (trs.some((tr) => tr.docChanged)) doc.text.value = view.state.doc.toString()
+        if (trs.some((tr) => tr.docChanged || tr.selection)) place()
+      },
+    })
+    editorView.current = view
+    drives('editor', view.dom)
+    const place = () => {
+      const { head } = view.state.selection.main
+      const line = view.state.doc.lineAt(head)
+      cursor.value = { line: line.number, column: head - line.from + 1 }
+    }
+    const visible = () => view.dom.offsetParent !== null
+    const pad = 28
+    const scrollTo = (line: number) => {
+      const whole = Math.min(Math.floor(line), view.state.doc.lines - 1)
+      if (line <= 0) return void (view.scrollDOM.scrollTop = 0)
+      const block = view.lineBlockAt(view.state.doc.line(whole + 1).from)
+      view.scrollDOM.scrollTop = block.top + block.height * (line - whole) + view.documentPadding.top - pad
+    }
+
+    live.mark = (spans, current) =>
+      view.dispatch({
+        effects: [setMatches.of({ spans, current }), ...(spans[current] ? [EditorView.scrollIntoView(spans[current][0], { y: 'center' })] : [])],
+      })
+
+    const stopDoc = effect(() => {
+      const next = active.value
+      if (next === doc) return
+      if (doc) doc.editor = view.state
+      doc = next
+      live.doc = next
+      live.dispatch = next ? (spec) => view.dispatch(spec) : null
+      if (!next) return
+      const text = next.text.peek()
+      view.setState(next.editor ?? EditorState.create({ doc: text, extensions: extensions() }))
+      view.dispatch({ effects: [setDir.of(next.dir.peek()), gutter.reconfigure(settings.peek().lineNumbers ? lineNumbers() : [])] })
+      place()
+      requestAnimationFrame(() => {
+        if (doc !== next || !visible()) return
+        // Lines off screen only have estimated heights, so let the editor measure its way there.
+        const at = view.state.doc.line(Math.min(Math.round(next.line) + 1, view.state.doc.lines)).from
+        if (next.line > 0) view.dispatch({ effects: EditorView.scrollIntoView(at, { y: 'start', yMargin: pad }) })
+        if (next.mode.peek() === 'edit' && !finding.peek()) view.focus()
+      })
+    })
+    const stopDir = effect(() => {
+      const dir = active.value?.dir.value
+      if (dir && view.state.field(direction, false)?.mode !== dir) view.dispatch({ effects: setDir.of(dir) })
+    })
+    const stopSettings = effect(() => {
+      const { lineNumbers: numbers } = settings.value
+      view.dispatch({ effects: [gutter.reconfigure(numbers ? lineNumbers() : []), hint.reconfigure(placeholder(t('Start writing…')))] })
+      view.requestMeasure()
+    })
+    const stopFollow = follow('editor', scrollTo)
+    const stopJump = effect(() => {
+      const to = jump.value
+      if (!to || !visible()) return
+      const line = view.state.doc.line(Math.min(to.line + 1, view.state.doc.lines))
+      view.dispatch({ selection: { anchor: line.to }, effects: EditorView.scrollIntoView(line.from, { y: 'start', yMargin: pad }) })
+      view.focus()
+    })
+
+    let frame = 0
+    const onScroll = () => {
+      if (frame || !doc || !isDriver('editor')) return
+      frame = requestAnimationFrame(() => {
+        frame = 0
+        if (!doc || !visible()) return
+        const top = view.scrollDOM.scrollTop - view.documentPadding.top + pad
+        const block = view.lineBlockAtHeight(Math.max(0, top))
+        const whole = view.state.doc.lineAt(block.from).number - 1
+        doc.line = view.scrollDOM.scrollTop < 4 ? 0 : whole + Math.min(1, Math.max(0, (top - block.top) / block.height))
+        report('editor', doc.line)
+      })
+    }
+    view.scrollDOM.addEventListener('scroll', onScroll, { passive: true })
+    return () => {
+      if (doc) doc.editor = view.state
+      stopDoc(); stopDir(); stopSettings(); stopFollow(); stopJump()
+      cancelAnimationFrame(frame)
+      live.doc = live.dispatch = live.mark = null
+      editorView.current = null
+      view.destroy()
+    }
+  }, [])
+
+  return <div class="editor" ref={host} data-font={settings.value.editorFont} hidden={hidden} />
+}

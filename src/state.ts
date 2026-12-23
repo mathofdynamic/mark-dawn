@@ -1,0 +1,284 @@
+import { batch, computed, effect, signal, type Signal } from '@preact/signals'
+import type { EditorState, TransactionSpec } from '@codemirror/state'
+import { Conflict, platform, type FileData, type Session } from './platform'
+import { set, settings, type Mode } from './settings'
+import { render } from './lib/markdown'
+import type { DirMode } from './lib/direction'
+import { t } from './lib/i18n'
+import type { Span } from './lib/search'
+
+let nextId = 1
+export class Doc {
+  id = nextId++
+  path: Signal<string | null>
+  name: Signal<string>
+  text: Signal<string>
+  saved: Signal<string>
+  mode: Signal<Mode>
+  dir: Signal<DirMode> = signal('auto')
+  /** Source line at the top of the view, shared so switching views keeps your place. */
+  line = 0
+  stamp: string
+  encoding: string
+  eol: string
+  /** The editor keeps undo history here while the tab is in the background. */
+  editor: EditorState | null = null
+  dirty = computed(() => this.text.value !== this.saved.value)
+
+  constructor(file: Partial<FileData>, mode: Mode) {
+    this.path = signal(file.path ?? null)
+    this.name = signal(file.name ?? '')
+    this.text = signal(file.text ?? '')
+    this.saved = signal(file.text ?? '')
+    this.stamp = file.stamp ?? ''
+    this.encoding = file.encoding ?? 'UTF-8'
+    this.eol = file.eol ?? '\n'
+    this.mode = signal(mode)
+  }
+  get title() {
+    return this.name.value || t('Untitled')
+  }
+}
+
+export const docs = signal<Doc[]>([])
+export const active = signal<Doc | null>(null)
+export const folder = signal<string | null>(null)
+export const recent = signal<string[]>([])
+export const cursor = signal({ line: 1, column: 1 })
+export const overlay = signal<'palette' | 'settings' | 'menu' | null>(null)
+export const finding = signal<null | 'find' | 'replace'>(null)
+export const dropping = signal(false)
+export const jump = signal<{ line: number } | null>(null)
+
+export interface Ask { title: string; body: string; actions: { label: string; kind?: 'primary' | 'danger'; value: string }[]; done: (value: string) => void }
+export const asking = signal<Ask | null>(null)
+export const ask = (title: string, body: string, actions: Ask['actions']) =>
+  new Promise<string>((resolve) => (asking.value = { title, body, actions, done: (v) => { asking.value = null; resolve(v) } }))
+
+export const toast = signal<{ text: string; bad: boolean } | null>(null)
+let toastTimer = 0
+export function say(text: string, bad = false) {
+  toast.value = { text, bad }
+  clearTimeout(toastTimer)
+  toastTimer = window.setTimeout(() => (toast.value = null), bad ? 7000 : 2200)
+}
+
+/** The live editor registers itself so edits from the reader keep one undo history. */
+export const live: {
+  doc: Doc | null
+  dispatch: ((spec: TransactionSpec) => void) | null
+  mark: ((spans: Span[], current: number) => void) | null
+} = { doc: null, dispatch: null, mark: null }
+export function edit(doc: Doc, from: number, to: number, insert: string) {
+  const changes = { from, to, insert }
+  if (live.doc === doc && live.dispatch) return live.dispatch({ changes, userEvent: 'input' })
+  if (doc.editor) doc.editor = doc.editor.update({ changes }).state
+  const text = doc.text.value
+  doc.text.value = text.slice(0, from) + insert + text.slice(to)
+}
+function replaceAll(doc: Doc, text: string) {
+  if (doc.text.value !== text) edit(doc, 0, doc.text.value.length, text)
+}
+
+// Rendering follows typing, but waits its turn on documents that are slow to parse.
+const shown = signal<{ doc: Doc | null; text: string; dir: DirMode }>({ doc: null, text: '', dir: 'auto' })
+let cost = 0
+let timer = 0
+effect(() => {
+  const doc = active.value
+  const next = { doc, text: doc?.text.value ?? '', dir: doc?.dir.value ?? ('auto' as DirMode) }
+  clearTimeout(timer)
+  if (doc !== shown.peek().doc || next.dir !== shown.peek().dir || cost < 6) shown.value = next
+  else timer = window.setTimeout(() => (shown.value = next), Math.min(400, cost * 3))
+})
+export const rendered = computed(() => {
+  const began = performance.now()
+  const out = render(shown.value.text, shown.value.dir)
+  cost = performance.now() - began
+  return out
+})
+
+const same = (a: string, b: string) => a.replace(/\\/g, '/').toLowerCase() === b.replace(/\\/g, '/').toLowerCase()
+export function openData(file: FileData, mode: Mode = settings.value.openIn) {
+  batch(() => {
+    recent.value = [file.path, ...recent.value.filter((p) => !same(p, file.path))].slice(0, 15)
+    const already = docs.value.find((d) => d.path.value && same(d.path.value, file.path))
+    if (already) return void (active.value = already)
+    const doc = new Doc(file, file.text.trim() ? mode : 'edit')
+    // Opening a file from the blank starting tab replaces that tab.
+    const blank = active.value && !active.value.path.value && !active.value.text.value ? active.value : null
+    docs.value = blank ? docs.value.map((d) => (d === blank ? doc : d)) : [...docs.value, doc]
+    active.value = doc
+  })
+}
+export async function openPath(path: string) {
+  try {
+    openData(await platform.read(path))
+  } catch (error) {
+    recent.value = recent.value.filter((p) => p !== path)
+    say(`${t('Could not open “{0}”.', path.split(/[\\/]/).pop()!)} ${platform.desktop ? String(error) : ''}`.trim(), true)
+  }
+}
+export const openDialog = async () => {
+  try { (await platform.pickFile()).forEach((f) => openData(f)) } catch (e) { say(String(e), true) }
+}
+export async function openFolder() {
+  const path = await platform.pickFolder()
+  if (path) {
+    folder.value = path
+    set({ sidebar: true, sidebarTab: 'files' })
+  }
+}
+export function newDoc() {
+  const doc = new Doc({}, 'edit')
+  docs.value = [...docs.value, doc]
+  active.value = doc
+}
+
+const saving = new Map<Doc, Promise<boolean>>()
+/** Saves run one at a time per document, so autosave and Ctrl+S cannot race each other. */
+export function save(doc: Doc | null = active.value, as = false): Promise<boolean> {
+  if (!doc) return Promise.resolve(false)
+  const run = (saving.get(doc) ?? Promise.resolve(true)).then(() => writeDoc(doc, as))
+  saving.set(doc, run)
+  return run
+}
+async function writeDoc(doc: Doc, as: boolean): Promise<boolean> {
+  let path = doc.path.value
+  const other = as || !path
+  if (other) {
+    const heading = doc.text.value.split('\n').find((l) => l.trim())?.replace(/[#*_`>\\/:?"<>|]/g, '').trim().slice(0, 60)
+    path = await platform.pickSave(doc.name.value || `${heading || t('Untitled')}.md`, 'md')
+    if (!path) return false
+  }
+  const text = doc.text.value
+  const write = (stamp: string | null) => platform.write(path!, text, doc.encoding, doc.eol, stamp)
+  try {
+    try {
+      Object.assign(doc, await write(other ? null : doc.stamp))
+    } catch (error) {
+      if (!(error instanceof Conflict)) throw error
+      const choice = await ask(t('This file changed on disk.'), t('Another program saved a newer version of “{0}”.', doc.title), [
+        { label: t('Cancel'), value: '' }, { label: t('Load that version'), value: 'load' }, { label: t('Keep mine and overwrite'), value: 'keep', kind: 'primary' },
+      ])
+      if (choice === 'load') return reload(doc)
+      if (choice !== 'keep') return false
+      Object.assign(doc, await write(null))
+    }
+    batch(() => {
+      doc.saved.value = text
+      doc.path.value = path
+      doc.name.value = path!.split(/[\\/]/).pop()!
+      recent.value = [path!, ...recent.value.filter((p) => !same(p, path!))].slice(0, 15)
+    })
+    return true
+  } catch (error) {
+    say(`${t('Could not save “{0}”.', doc.title)} ${error instanceof Error ? error.message : error}`, true)
+    return false
+  }
+}
+async function reload(doc: Doc) {
+  const file = await platform.read(doc.path.value!)
+  batch(() => {
+    replaceAll(doc, file.text)
+    doc.saved.value = file.text
+  })
+  Object.assign(doc, { stamp: file.stamp, encoding: file.encoding, eol: file.eol })
+  return true
+}
+
+export async function closeDoc(doc: Doc | null = active.value) {
+  if (!doc) return
+  if (doc.dirty.value && (doc.path.value || doc.text.value.trim())) {
+    active.value = doc
+    const choice = await ask(t('Save changes to “{0}”?', doc.title), t('Your edits will be lost if you close it without saving.'), [
+      { label: t('Don’t save'), value: 'drop', kind: 'danger' }, { label: t('Cancel'), value: '' }, { label: t('Save'), value: 'save', kind: 'primary' },
+    ])
+    if (!choice || (choice === 'save' && !(await save(doc)))) return
+  }
+  batch(() => {
+    const at = docs.value.indexOf(doc)
+    docs.value = docs.value.filter((d) => d !== doc)
+    if (active.value === doc) active.value = docs.value[Math.min(at, docs.value.length - 1)] ?? null
+  })
+}
+export function cycle(by: number) {
+  const list = docs.value
+  if (active.value && list.length) active.value = list[(list.indexOf(active.value) + by + list.length) % list.length]
+}
+export function setMode(mode: Mode) {
+  if (active.value) active.value.mode.value = mode
+}
+
+/** Files edited elsewhere reload quietly when there is nothing here to lose. */
+export async function checkDisk() {
+  for (const doc of docs.value) {
+    const path = doc.path.value
+    if (!path || doc.dirty.value) continue
+    const now = await platform.stamp(path).catch(() => doc.stamp)
+    if (now && now !== doc.stamp && !doc.dirty.value) await reload(doc).catch(() => {})
+  }
+}
+
+const snapshot = (): Session => ({
+  tabs: docs.value.map((d) => ({
+    path: d.path.value, name: d.name.value, draft: d.dirty.value || !d.path.value ? d.text.value : null,
+    stamp: d.stamp, encoding: d.encoding, eol: d.eol, mode: d.mode.value, line: d.line, dir: d.dir.value,
+  })),
+  active: active.value ? docs.value.indexOf(active.value) : -1,
+  folder: folder.value,
+  recent: recent.value,
+})
+export const persist = () => platform.saveSession(snapshot()).catch((e) => console.error('session', e))
+
+export async function restore() {
+  const { session, files } = await platform.boot()
+  if (session) {
+    const tabs = await Promise.all(
+      session.tabs.map(async (tab) => {
+        const file = tab.path ? await platform.read(tab.path).catch(() => null) : null
+        if (tab.draft === null && !file) return say(t('Could not find “{0}”.', tab.name), true), null
+        const doc = new Doc(file ?? { path: tab.path ?? undefined, name: tab.name, stamp: tab.stamp }, tab.mode as Mode)
+        if (tab.draft !== null) {
+          doc.text.value = tab.draft
+          // Keep the old stamp: if the file moved on since, saving must ask first.
+          Object.assign(doc, { stamp: tab.stamp, encoding: tab.encoding, eol: tab.eol })
+        }
+        doc.line = tab.line
+        doc.dir.value = tab.dir as DirMode
+        return doc
+      }),
+    )
+    batch(() => {
+      folder.value = session.folder
+      recent.value = session.recent
+      docs.value = tabs.filter((d) => d !== null)
+      active.value = tabs[session.active] ?? docs.value.at(-1) ?? null
+    })
+  }
+  files.forEach((f) => openData(f))
+
+  let first = true
+  let sessionTimer = 0
+  effect(() => {
+    snapshot()
+    if (first) return void (first = false)
+    clearTimeout(sessionTimer)
+    sessionTimer = window.setTimeout(persist, 700)
+  })
+  let saveTimer = 0
+  effect(() => {
+    if (!settings.value.autosave) return
+    const waiting = docs.value.filter((d) => d.path.value && d.dirty.value)
+    waiting.forEach((d) => d.text.value)
+    clearTimeout(saveTimer)
+    if (waiting.length) saveTimer = window.setTimeout(() => waiting.forEach((d) => d.dirty.value && save(d)), 1200)
+  })
+  effect(() => {
+    const doc = active.value
+    platform.setTitle(doc ? `${doc.dirty.value ? '• ' : ''}${doc.title} — mark-dawn` : 'mark-dawn')
+  })
+  addEventListener('focus', checkDisk)
+  addEventListener('blur', persist)
+  addEventListener('pagehide', persist)
+}
