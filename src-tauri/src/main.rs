@@ -201,6 +201,7 @@ fn main() {
             // Documents travel with the page, so they are on screen without waiting for messages.
             let boot = serde_json::json!({
                 "disk": session.as_ref().map(|session| tabs_on_disk(handle, session)),
+                "previous": if session.is_none() { app.path().data_dir().ok().and_then(|data| core::old_settings(&data)) } else { None },
                 "session": session,
                 "files": files_from(handle, std::env::args(), &folder),
                 "timing": std::env::var_os("MARK_DAWN_TIMING").is_some(),

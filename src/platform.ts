@@ -10,6 +10,8 @@ export interface Boot {
   files: FileData[]
   /** Files of the reopened tabs, sent along so nothing has to be asked for before drawing. */
   disk?: Record<string, FileData>
+  /** Settings of mark-dawn 2.x, sent on the first start after updating from it. */
+  previous?: { language: string; theme: string | null; auto_theme: boolean; dark: boolean; recent_files: string[] } | null
   warm?: boolean
   timing?: boolean
 }

@@ -220,6 +220,23 @@ pub fn save_session(path: &Path, session: &Session) -> io::Result<()> {
     save::save(path, &serde_json::to_vec(session)?, None)
 }
 
+/// What a 2.x user would miss after updating. Unknown or damaged files simply give nothing.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct OldSettings {
+    pub language: String,
+    pub theme: Option<String>,
+    pub auto_theme: bool,
+    pub dark: bool,
+    pub recent_files: Vec<String>,
+}
+
+/// `data` is the roaming application data folder.
+pub fn old_settings(data: &Path) -> Option<OldSettings> {
+    let bytes = fs::read(data.join("markdawn/mark-dawn/config/settings.json")).ok()?;
+    serde_json::from_slice(&bytes).ok()
+}
+
 /// A damaged session is set aside rather than deleted, because it may hold unsaved drafts.
 pub fn load_session(path: &Path) -> Option<Session> {
     let bytes = fs::read(path).ok()?;
@@ -303,6 +320,19 @@ mod tests {
         let before = change_mark(&path).unwrap();
         fs::write(&path, "longer text now").unwrap();
         assert_ne!(change_mark(&path).unwrap(), before);
+    }
+
+    #[test]
+    fn settings_of_the_previous_app_are_found() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(old_settings(dir.path()), None);
+        let folder = dir.path().join("markdawn/mark-dawn/config");
+        fs::create_dir_all(&folder).unwrap();
+        let old = r#"{"theme":"midnight","language":"persian","auto_theme":false,"dark":true,"recent_files":["C:\\یادداشت.md"],"font_size":14.0,"custom_colors":{"paper":[1,2,3]}}"#;
+        fs::write(folder.join("settings.json"), old).unwrap();
+        let found = old_settings(dir.path()).unwrap();
+        assert_eq!((found.language.as_str(), found.dark, found.auto_theme), ("persian", true, false));
+        assert_eq!(found.recent_files, ["C:\\یادداشت.md"]);
     }
 
     #[test]

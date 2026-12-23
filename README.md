@@ -28,6 +28,10 @@ A calm Markdown reader and editor that treats Persian and English as equals. Fil
 | `Shift+Space` | Persian half-space |
 | `Ctrl+,` | Settings |
 
+## Updating
+
+Run the new installer over the version you have. It replaces mark-dawn 1.0 and 2.x (Windows asks for permission once), brings over the language, theme and recent files, and keeps `.md` files opening in mark-dawn. An installed 3.x updates without questions.
+
 ## Development
 
 ```sh

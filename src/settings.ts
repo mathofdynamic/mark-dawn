@@ -34,6 +34,9 @@ function load(): Settings {
   }
 }
 
+/** True on the very first start. The installer's unseen warm-up run does not count and must leave no trace. */
+export const firstStart = (() => { try { return localStorage.getItem(KEY) === null } catch { return false } })()
+const warm = (window as unknown as { __BOOT__?: { warm?: boolean } }).__BOOT__?.warm
 export const settings = signal<Settings>(load())
 export const set = (change: Partial<Settings>) => (settings.value = { ...settings.value, ...change })
 export const SIZES = [13, 14, 15, 16, 17, 18, 20, 22, 25, 28]
@@ -50,7 +53,7 @@ export const theme = computed(() => (settings.value.theme === 'system' ? (system
 effect(() => {
   const s = settings.value
   try {
-    localStorage.setItem(KEY, JSON.stringify(s))
+    if (!warm) localStorage.setItem(KEY, JSON.stringify(s))
   } catch { /* private mode: settings last for this session */ }
   const root = document.documentElement
   root.dataset.theme = theme.value

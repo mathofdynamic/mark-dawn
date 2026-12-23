@@ -121,5 +121,6 @@ $size = [math]::Round($setup.Length / 1MB, 1)
 | Typing and saving | $typing |
 | Editor scrolls to the end | yes ($changed % of the page changed) |
 | Second file opens in the same window | yes |
+$(Get-Content update-result.txt -ErrorAction SilentlyContinue)
 "@ | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
 Stop-Process $app

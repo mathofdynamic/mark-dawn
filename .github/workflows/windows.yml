@@ -35,6 +35,12 @@ jobs:
           workspaces: src-tauri
       - run: npm ci
       - run: npm run tauri build
+      - run: gh release download v2.2.2 --pattern "*.exe" --dir previous
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Update from the published 2.2.2
+        shell: pwsh
+        run: ./.github/check-update.ps1
       - name: Install the app and use it
         shell: pwsh
         run: ./.github/check-windows-app.ps1

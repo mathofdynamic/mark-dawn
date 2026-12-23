@@ -1,7 +1,7 @@
 import { batch, computed, effect, signal, type Signal } from '@preact/signals'
 import type { EditorState, TransactionSpec } from '@codemirror/state'
 import { Conflict, platform, type FileData, type Session } from './platform'
-import { set, settings, theme, type Mode } from './settings'
+import { firstStart, set, settings, theme, type Mode } from './settings'
 import { render } from './lib/markdown'
 import type { DirMode } from './lib/direction'
 import { t } from './lib/i18n'
@@ -326,7 +326,15 @@ const snapshot = (): Session => ({
 export const persist = () => platform.saveSession(snapshot()).catch((e) => console.error('session', e))
 
 export async function restore() {
-  const { session, files, disk } = await platform.boot()
+  const { session, files, disk, previous } = await platform.boot()
+  if (previous) {
+    recent.value = previous.recent_files.slice(0, 15)
+    if (firstStart)
+      set({
+        language: previous.language === 'persian' ? 'fa' : 'en',
+        theme: previous.auto_theme || previous.theme === 'system' ? 'system' : previous.theme === 'sepia' ? 'sepia' : previous.dark ? 'dark' : 'light',
+      })
+  }
   if (session) {
     const tabs = await Promise.all(
       session.tabs.map(async (tab) => {
@@ -352,11 +360,9 @@ export async function restore() {
   }
   files.forEach((f) => openData(f))
 
-  let first = true
   let sessionTimer = 0
   effect(() => {
     snapshot()
-    if (first) return void (first = false)
     clearTimeout(sessionTimer)
     sessionTimer = window.setTimeout(persist, 700)
   })
