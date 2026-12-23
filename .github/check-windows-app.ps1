@@ -29,12 +29,27 @@ $times = foreach ($run in 1..3) {
   }
 }
 
-Start-Sleep -Seconds 3
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-$area = [Windows.Forms.Screen]::PrimaryScreen.Bounds
-$image = New-Object Drawing.Bitmap $area.Width, $area.Height
-[Drawing.Graphics]::FromImage($image).CopyFromScreen($area.Location, [Drawing.Point]::Empty, $area.Size)
-$image.Save((Join-Path $PWD 'windows-screenshot.png'))
+$shots = New-Item -ItemType Directory -Force 'windows-screenshots'
+function Save-Screen($name) {
+  $area = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+  $image = New-Object Drawing.Bitmap $area.Width, $area.Height
+  [Drawing.Graphics]::FromImage($image).CopyFromScreen($area.Location, [Drawing.Point]::Empty, $area.Size)
+  $image.Save((Join-Path $shots "$name.png"))
+}
+Start-Sleep -Seconds 3
+Save-Screen 'read'
+
+# Another program changes the open file: the page must follow by itself.
+$note = Join-Path $samples 'mixed.md'
+[IO.File]::WriteAllText($note, "# Changed by another program`n`n" + [IO.File]::ReadAllText($note))
+Start-Sleep -Seconds 4
+Save-Screen 'refreshed'
+
+[void](New-Object -ComObject WScript.Shell).AppActivate($app.Id)
+[Windows.Forms.SendKeys]::SendWait('^e')
+Start-Sleep -Seconds 4
+Save-Screen 'edit'
 
 # A second launch must reuse the open window.
 Start-Process $exe -ArgumentList "`"$samples\guide.md`""

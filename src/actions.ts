@@ -63,6 +63,7 @@ export const actions = {
   sidebar: { label: 'Show or hide sidebar', keys: 'Ctrl+Shift+E', run: () => toggleSidebar() },
   focus: { label: 'Focus mode', keys: 'F11', run: () => setFocusMode(!focusMode.value), needsDoc: true },
   direction: { label: 'Change text direction', run: turnDirection, needsDoc: true },
+  persian: { label: 'Clean up Persian text', run: () => void (overlay.value = 'persian'), needsDoc: true },
   html: { label: 'Export as HTML…', run: exportHtml, needsDoc: true },
   print: { label: 'Print or save as PDF…', run: print, needsDoc: true },
   settings: { label: 'Settings', keys: 'Ctrl+,', run: () => void (overlay.value = 'settings') },
@@ -88,7 +89,7 @@ export function keyboard(event: KeyboardEvent) {
   const ctrl = event.ctrlKey || event.metaKey
   if (!ctrl || event.altKey) return
   const id = `${event.shiftKey ? 'Shift+' : ''}${event.code}`
-  if (overlay.value === 'settings' && id !== 'Comma') return
+  if (overlay.value === 'persian' || (overlay.value === 'settings' && id !== 'Comma')) return
   const map: Record<string, (() => void) | false | null | undefined> = {
     KeyN: actions.new.run, KeyO: actions.open.run, 'Shift+KeyO': actions.folder.run,
     KeyS: actions.save.run, 'Shift+KeyS': actions.saveAs.run, KeyW: actions.close.run,

@@ -37,7 +37,7 @@ export function detectDir(text: string): Dir | null {
 }
 
 const memory = new Map<string, Dir | null>()
-function remembered(line: string): Dir | null {
+export function remembered(line: string): Dir | null {
   let dir = memory.get(line)
   if (dir === undefined) {
     dir = detectDir(line)
@@ -52,6 +52,30 @@ function remembered(line: string): Dir | null {
  * above so the caret does not jump sides; fenced code always stays LTR.
  */
 export function lineDirs(lines: Iterable<string>): Dir[] {
+  return listSides([...lines])
+}
+
+const ITEM = /^\s*(?:[-+*]|\d{1,9}[.)])\s+(?:\[[ xX]\]\s+)?/
+/** Where the text of a list item starts, or 0 when the line is not one. */
+export const itemStart = (line: string) => ITEM.exec(line)?.[0].length ?? 0
+/** Items stay on one side, chosen by the list as a whole, as they do in the reading view. */
+function listSides(lines: string[]): Dir[] {
+  const out = ownDirs(lines)
+  for (let i = 0; i < lines.length; i++) {
+    if (!ITEM.test(lines[i])) continue
+    let end = i
+    while (end + 1 < lines.length && ITEM.test(lines[end + 1])) end++
+    if (end > i && out.slice(i, end + 1).some((d) => d !== out[i])) {
+      const side = detectDir(lines.slice(i, end + 1).map((l) => prose(l.replace(ITEM, ''))).join(' ')) ?? out[i]
+      out.fill(side, i, end + 1)
+      for (let next = end + 1; next < lines.length && !lines[next].trim(); next++) out[next] = side
+    }
+    i = end
+  }
+  return out
+}
+
+function ownDirs(lines: Iterable<string>): Dir[] {
   const out: Dir[] = []
   let fence: string | null = null
   let previous: Dir = 'ltr'

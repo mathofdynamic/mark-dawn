@@ -28,6 +28,11 @@ describe('direction', () => {
     expect(lineDirs(['سلام', '', '```', '# نظر', '```', '', 'Hi'])).toEqual(['rtl', 'rtl', 'ltr', 'ltr', 'ltr', 'rtl', 'ltr']))
 })
 
+it('keeps a mixed list on one side in the editor too', () => {
+  expect(lineDirs(['1. مخزن را بگیرید', '2. فایل را بسازید', '3. Run the server', '', 'Done'])).toEqual(['rtl', 'rtl', 'rtl', 'rtl', 'ltr'])
+  expect(lineDirs(['- one two three', '- four five six', '- سلام'])).toEqual(['ltr', 'ltr', 'ltr'])
+})
+
 describe('render', () => {
   it('gives every paragraph its own direction in one file', () => {
     const d = dom('سلام به Markdown\n\nEnglish paragraph\n\n# عنوان')

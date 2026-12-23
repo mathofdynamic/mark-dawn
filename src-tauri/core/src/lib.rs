@@ -3,7 +3,10 @@ mod save;
 
 use encoding_rs::{Encoding, UTF_16BE, UTF_16LE, UTF_8};
 use serde::{Deserialize, Serialize};
-use std::{fs, io, path::Path};
+use std::{
+    fs, io,
+    path::{Path, PathBuf},
+};
 
 const MAX_BYTES: u64 = 50 * 1024 * 1024;
 
@@ -82,6 +85,9 @@ pub fn read(path: &Path) -> io::Result<FileData> {
         return Err(io::Error::other("The file is larger than 50 MB."));
     }
     let bytes = fs::read(path)?;
+    if Encoding::for_bom(&bytes).is_none() && bytes.contains(&0) {
+        return Err(io::Error::other("This is not a text file."));
+    }
     let (text, encoding) = decode(&bytes);
     let crlf = text.matches("\r\n").count();
     let eol = if crlf * 2 > text.matches('\n').count() { "\r\n" } else { "\n" };
@@ -105,6 +111,56 @@ pub fn write(path: &Path, text: &str, encoding: &str, eol: &str, expected: Optio
 
 pub fn file_stamp(path: &Path) -> io::Result<String> {
     fs::read(path).map(|bytes| stamp(&bytes))
+}
+
+/// Time and size only: cheap enough to ask every second.
+pub fn change_mark(path: &Path) -> io::Result<String> {
+    let info = fs::metadata(path)?;
+    let time = info.modified()?.duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+    Ok(format!("{}:{}", time.as_nanos(), info.len()))
+}
+
+pub fn is_image(path: &Path) -> bool {
+    path.extension().is_some_and(|ext| {
+        ["png", "jpg", "jpeg", "gif", "webp", "svg", "avif", "bmp"].iter().any(|known| ext.eq_ignore_ascii_case(known))
+    })
+}
+
+/// Saves a picture in "images" beside the document, never replacing one that is there.
+/// Returns the path to write in Markdown.
+pub fn save_image(document: &Path, name: &str, bytes: &[u8]) -> io::Result<String> {
+    // Only the last part counts, so a name can never point outside the folder.
+    let name = Path::new(name).file_name().map(PathBuf::from).filter(|name| is_image(name));
+    let name = name.ok_or_else(|| io::Error::other("This is not a picture."))?;
+    let folder = document.parent().ok_or_else(|| io::Error::other("The document has no folder."))?.join("images");
+    fs::create_dir_all(&folder)?;
+    let stem = name.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+    let ext = name.extension().unwrap_or_default().to_string_lossy().into_owned();
+    for number in 1..10_000 {
+        let candidate = if number == 1 { format!("{stem}.{ext}") } else { format!("{stem}-{number}.{ext}") };
+        match fs::OpenOptions::new().write(true).create_new(true).open(folder.join(&candidate)) {
+            Ok(mut file) => {
+                io::Write::write_all(&mut file, bytes)?;
+                return Ok(format!("images/{candidate}"));
+            }
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(error) => return Err(error),
+        }
+    }
+    Err(io::Error::other("Too many pictures share this name."))
+}
+
+/// A picture already stored below the document is linked where it is; others are copied.
+pub fn import_image(document: &Path, source: &Path) -> io::Result<String> {
+    if let Some(inside) = document.parent().and_then(|folder| source.strip_prefix(folder).ok()) {
+        if is_image(source) {
+            return Ok(inside.to_string_lossy().replace('\\', "/"));
+        }
+    }
+    if fs::metadata(source)?.len() > MAX_BYTES {
+        return Err(io::Error::other("The picture is larger than 50 MB."));
+    }
+    save_image(document, &source.file_name().unwrap_or_default().to_string_lossy(), &fs::read(source)?)
 }
 
 pub fn is_markdown(path: &Path) -> bool {
@@ -216,6 +272,35 @@ mod tests {
         fs::remove_file(&path).unwrap();
         assert!(write(&path, "mine", "UTF-8", "\n", Some(&second.stamp)).is_err());
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0, "no temporary files left behind");
+    }
+
+    #[test]
+    fn pictures_never_replace_each_other_or_leave_the_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let note = dir.path().join("یادداشت.md");
+        assert_eq!(save_image(&note, "a.png", b"1").unwrap(), "images/a.png");
+        assert_eq!(save_image(&note, "a.png", b"2").unwrap(), "images/a-2.png");
+        assert_eq!(fs::read(dir.path().join("images/a.png")).unwrap(), b"1");
+        assert_eq!(save_image(&note, "../../evil.png", b"3").unwrap(), "images/evil.png");
+        assert!(save_image(&note, "run.exe", b"4").is_err());
+        let inside = dir.path().join("pics/b.jpg");
+        fs::create_dir(dir.path().join("pics")).unwrap();
+        fs::write(&inside, b"5").unwrap();
+        assert_eq!(import_image(&note, &inside).unwrap(), "pics/b.jpg");
+        let elsewhere = tempfile::tempdir().unwrap();
+        fs::write(elsewhere.path().join("c.png"), b"6").unwrap();
+        assert_eq!(import_image(&note, &elsewhere.path().join("c.png")).unwrap(), "images/c.png");
+    }
+
+    #[test]
+    fn binary_files_are_refused_and_changes_are_noticed() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("x.md");
+        fs::write(&path, b"\x89PNG\0\0\x01").unwrap();
+        assert!(read(&path).is_err());
+        let before = change_mark(&path).unwrap();
+        fs::write(&path, "longer text now").unwrap();
+        assert_ne!(change_mark(&path).unwrap(), before);
     }
 
     #[test]

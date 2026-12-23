@@ -42,6 +42,29 @@ async fn file_stamp(path: PathBuf) -> Option<String> {
 }
 
 #[tauri::command]
+async fn file_changed(path: PathBuf) -> Option<String> {
+    core::change_mark(&path).ok()
+}
+
+#[tauri::command]
+async fn import_image(document: PathBuf, source: PathBuf) -> Reply<String> {
+    text(core::import_image(&document, &source))
+}
+
+/// The picture arrives as raw bytes; its names travel percent-encoded, since headers are ASCII.
+#[tauri::command]
+async fn save_image(request: tauri::ipc::Request<'_>) -> Reply<String> {
+    let header = |name: &str| {
+        let value = request.headers().get(name).and_then(|value| value.to_str().ok()).ok_or("Missing picture details")?;
+        percent_encoding::percent_decode_str(value).decode_utf8().map(|value| value.into_owned()).map_err(|error| error.to_string())
+    };
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("Expected picture data".into());
+    };
+    text(core::save_image(Path::new(&header("document")?), &header("name")?, bytes))
+}
+
+#[tauri::command]
 async fn list_folder(path: PathBuf) -> Reply<Vec<Entry>> {
     text(core::list(&path))
 }
@@ -81,7 +104,9 @@ fn main() {
         )
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![read_file, write_file, file_stamp, list_folder, save_session])
+        .invoke_handler(tauri::generate_handler![
+            read_file, write_file, file_stamp, file_changed, import_image, save_image, list_folder, save_session
+        ])
         .setup(|app| {
             let handle = app.handle();
             let folder = std::env::current_dir().unwrap_or_default();

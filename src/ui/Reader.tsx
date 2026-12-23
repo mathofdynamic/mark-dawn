@@ -1,7 +1,8 @@
 import { effect } from '@preact/signals'
 import { useEffect, useRef } from 'preact/hooks'
-import { active, edit, finding, jump, openPath, rendered, setMode, topLine, type Doc } from '../state'
-import { platform, resolvePath } from '../platform'
+import { active, edit, finding, jump, rendered, setMode, topLine, type Doc } from '../state'
+import { platform } from '../platform'
+import { openLink } from '../links'
 import { clean, taskEdit, type Block } from '../lib/markdown'
 import { t } from '../lib/i18n'
 import { drives, follow, isDriver, report } from './sync'
@@ -116,7 +117,7 @@ export function Reader({ hidden }: { hidden?: boolean }) {
       const added = document.createDocumentFragment()
       for (const block of next.slice(head, next.length - tail)) {
         const el = document.createElement('div')
-        el.className = 'block'
+        el.className = doc.incoming && !fresh ? 'block flash' : 'block'
         el.innerHTML = clean(block.html)
         enhance(el, doc)
         added.append(el)
@@ -178,18 +179,7 @@ export function Reader({ hidden }: { hidden?: boolean }) {
       const href = link?.getAttribute('href')
       if (!link || !href) return
       event.preventDefault()
-      if (href.startsWith('#')) {
-        let id = href.slice(1)
-        try { id = decodeURIComponent(id) } catch { /* already plain */ }
-        const heading = rendered.peek().headings.find((h) => h.id === id.toLowerCase())
-        if (heading) jump.value = { line: heading.line }
-        else page.querySelector(`[id="${CSS.escape(id)}"]`)?.scrollIntoView({ block: 'center' })
-      } else if (/^[a-z][a-z+.-]+:/i.test(href) && !/^file:/i.test(href)) platform.openExternal(href)
-      else {
-        const path = resolvePath(href.replace(/[#?].*$/, ''), doc.path.peek())
-        if (/\.(md|markdown|mdown|mkd|txt)$/i.test(path)) openPath(path)
-        else platform.openExternal(path)
-      }
+      openLink(href, doc, (id) => page.querySelector(`[id="${CSS.escape(id)}"]`))
     }
     page.addEventListener('click', onClick)
     return () => {

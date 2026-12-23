@@ -41,8 +41,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: windows-screenshot
-          path: windows-screenshot.png
+          name: windows-screenshots
+          path: windows-screenshots
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:

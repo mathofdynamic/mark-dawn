@@ -7,7 +7,10 @@ A calm Markdown reader and editor that treats Persian and English as equals. Fil
 ## What it does
 
 - **Read, Edit, Split.** `Ctrl+E` switches between reading and editing at the same place in the text. `Ctrl+\` shows both.
+- **Write in the formatted page.** Markdown symbols appear only on the line you are editing. Select text for a format bar, paste or drop pictures.
 - **Mixed Persian and English.** Every paragraph, list, table cell and editor line gets its own direction. Vazirmatn is built in, so text looks the same on every computer.
+- **Persian clean-up.** Corrects ي and ك, half-spaces, punctuation and digits, and shows every change first.
+- **Live refresh.** The page follows when another program changes the file.
 - **Your work is safe.** Unsaved tabs come back after a crash or restart, saves are atomic, and a file changed by another program is never overwritten without asking.
 - **Old files open correctly.** UTF-8, UTF-16 and Windows-1256 are detected and kept.
 - Focus mode (`F11`), tabs, folder and outline sidebar, find while reading, replace, clickable task lists, HTML export, print to PDF.

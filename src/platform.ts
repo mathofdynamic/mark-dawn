@@ -15,17 +15,22 @@ export interface Platform {
   /** Fails with Conflict when the file no longer matches `stamp`. */
   write(path: string, text: string, encoding: string, eol: string, stamp: string | null): Promise<Written>
   stamp(path: string): Promise<string | null>
+  /** Cheap change marker (time and size), safe to ask for every second. */
+  changed(path: string): Promise<string | null>
+  /** Stores a picture in "images" beside the document and returns the path to write in the text. */
+  addImage(docPath: string, image: { name: string; data: Uint8Array } | { path: string }): Promise<string>
   list(path: string): Promise<Entry[]>
   pickFile(): Promise<FileData[]>
   pickFolder(): Promise<string | null>
   pickSave(name: string, kind: 'md' | 'html'): Promise<string | null>
   openExternal(url: string): Promise<void>
   imageUrl(src: string, docPath: string | null): string
-  onOpen(open: (file: FileData) => void, hover: (over: boolean) => void): void
+  onOpen(open: (file: FileData) => void, hover: (over: boolean) => void, image: (image: { name: string; data: Uint8Array } | { path: string }) => void): void
   setTitle(title: string): void
   fullscreen(on: boolean): Promise<void>
 }
 
+export const isImage = (name: string) => /\.(png|jpe?g|gif|webp|svg|avif|bmp)$/i.test(name)
 const absolute = (p: string) => /^([a-zA-Z]:[\\/]|[\\/])/.test(p)
 export const baseName = (p: string) => p.split(/[\\/]/).pop() || p
 export const dirName = (p: string) => p.replace(/[\\/][^\\/]*$/, '')
@@ -60,17 +65,22 @@ async function desktop(): Promise<Platform> {
         throw String(e).includes('conflict') ? new Conflict() : new Error(String(e))
       }),
     stamp: (path) => invoke('file_stamp', { path }),
+    changed: (path) => invoke('file_changed', { path }),
+    addImage: (docPath, image) =>
+      'path' in image
+        ? invoke('import_image', { document: docPath, source: image.path })
+        : invoke('save_image', image.data, { headers: { document: encodeURIComponent(docPath), name: encodeURIComponent(image.name) } }),
     list: (path) => invoke('list_folder', { path }),
     pickFile: async () => Promise.all(((await dialog.open({ multiple: true, filters })) ?? []).map(read)),
     pickFolder: () => dialog.open({ directory: true }) as Promise<string | null>,
     pickSave: (name, kind) => dialog.save({ defaultPath: name, filters: kind === 'html' ? [{ name: 'HTML', extensions: ['html'] }] : filters }),
     openExternal: (url) => (/^(https?|mailto):/i.test(url) ? opener.openUrl(url) : opener.revealItemInDir(url)),
     imageUrl: (src, doc) => (/^(https?:|data:)/i.test(src) ? src : convertFileSrc(resolvePath(src, doc))),
-    onOpen(open, hover) {
+    onOpen(open, hover, image) {
       listen<FileData[]>('open-files', (e) => e.payload.forEach(open))
       getCurrentWebview().onDragDropEvent(async ({ payload }) => {
         hover(payload.type === 'enter' || payload.type === 'over')
-        if (payload.type === 'drop') for (const path of payload.paths) await read(path).then(open, () => {})
+        if (payload.type === 'drop') for (const path of payload.paths) isImage(path) ? image({ path }) : await read(path).then(open, () => {})
       })
     },
     setTitle: (title) => void getCurrentWindow().setTitle(title),
@@ -83,6 +93,7 @@ async function browser(): Promise<Platform> {
   const root = '/Samples'
   const key = (path: string) => path.replace(root, './samples')
   const disk = new Map<string, string>()
+  const pictures = new Map<string, string>()
   const stampOf = (text: string) => `${text.length}:${[...text].reduce((h, c) => (h * 31 + c.codePointAt(0)!) | 0, 7)}`
   const load = async (path: string) => {
     if (!disk.has(path)) {
@@ -121,6 +132,13 @@ async function browser(): Promise<Platform> {
       return { stamp: stampOf(text), encoding: 'UTF-8' }
     },
     stamp: async (path) => load(path).then(stampOf, () => null),
+    changed: async (path) => load(path).then(stampOf, () => null),
+    async addImage(_doc, image) {
+      if (!('data' in image)) throw new Error('unsupported')
+      const path = `images/${image.name}`
+      pictures.set(path, URL.createObjectURL(new Blob([image.data as BlobPart], { type: image.name.endsWith('.svg') ? 'image/svg+xml' : undefined })))
+      return path
+    },
     async list(path) {
       const under = Object.keys(samples).map((k) => k.replace('./samples', root)).filter((p) => p.startsWith(`${path}/`))
       const seen = new Map<string, Entry>()
@@ -139,8 +157,8 @@ async function browser(): Promise<Platform> {
     pickFolder: async () => root,
     pickSave: async (name) => `/${name}`,
     openExternal: async (url) => { if (/^(https?|mailto):/i.test(url)) window.open(url, '_blank', 'noopener') },
-    imageUrl: (src) => src,
-    onOpen(open, hover) {
+    imageUrl: (src) => pictures.get(src) ?? src,
+    onOpen(open, hover, image) {
       let depth = 0
       addEventListener('dragenter', () => hover(++depth > 0))
       addEventListener('dragleave', () => hover(--depth > 0))
@@ -148,7 +166,7 @@ async function browser(): Promise<Platform> {
       addEventListener('drop', async (e) => {
         e.preventDefault()
         hover((depth = 0) > 0)
-        for (const file of e.dataTransfer?.files ?? []) open(await fromBlob(file))
+        for (const file of e.dataTransfer?.files ?? []) isImage(file.name) ? image({ name: file.name, data: new Uint8Array(await file.arrayBuffer()) }) : open(await fromBlob(file))
       })
     },
     setTitle: (title) => void (document.title = title),

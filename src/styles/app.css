@@ -121,6 +121,16 @@ kbd { font: 11.5px var(--ui); color: var(--faint); white-space: nowrap; }
 .row.here { color: var(--ink); font-weight: 600; box-shadow: inset 2px 0 0 var(--amber); border-radius: 0 6px 6px 0; }
 [dir='rtl'] .row.here { box-shadow: inset -2px 0 0 var(--amber); border-radius: 6px 0 0 6px; }
 
+.notice { position: absolute; z-index: 9; bottom: 16px; left: 50%; translate: -50%; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; max-width: calc(100% - 24px); padding: 8px 8px 8px 16px; border-radius: 11px; background: var(--raised); box-shadow: var(--shadow), 0 0 0 1px var(--amber); }
+[dir='rtl'] .notice { padding: 8px 16px 8px 8px; }
+.persian { width: 640px; } .persian .sheet { padding: 22px 24px; display: flex; flex-direction: column; max-height: min(84vh, 720px); } .persian h2 { font-size: 18px; font-weight: 650; }
+.persian input { width: 17px; height: 17px; margin: 0; accent-color: var(--accent); flex: none; }
+.rules { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin: 16px 0; } .rules label { display: flex; gap: 9px; align-items: flex-start; font-weight: 550; } .rules small { display: block; font: 13px var(--ui-fa); color: var(--faint); }
+.fixes { overflow-y: auto; min-height: 120px; border-block: 1px solid var(--line); margin-inline: -24px; padding: 4px 24px; }
+.fix { display: flex; gap: 14px; align-items: flex-start; padding: 10px 0; } .fix + .fix { border-top: 1px solid var(--line); }
+.fix > span { flex: 1; min-width: 0; font: 15px/1.9 var(--ui-fa); overflow-wrap: anywhere; } .fix > span > span { display: block; } .fix > span > span:first-child { color: var(--faint); }
+.fix del { color: var(--danger); text-decoration-thickness: 1px; } .fix ins { background: var(--tint); border-radius: 4px; text-decoration: none; }
+
 /* Focus mode: only the text. The way out appears when the pointer nears the top. */
 .focused .format { display: none; }
 .focused [data-mode='edit'] .find, .focused [data-mode='split'] .find { top: 10px; }

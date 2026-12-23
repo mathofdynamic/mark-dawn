@@ -1,32 +1,43 @@
 import { effect } from '@preact/signals'
 import { useEffect, useRef } from 'preact/hooks'
-import { Compartment, EditorSelection, EditorState, RangeSetBuilder, StateEffect, StateField, type Extension, type Text } from '@codemirror/state'
-import { Decoration, drawSelection, dropCursor, EditorView, highlightActiveLine, keymap, lineNumbers, placeholder, type DecorationSet } from '@codemirror/view'
+import { Compartment, EditorSelection, EditorState, Prec, RangeSetBuilder, StateEffect, StateField, type Extension, type Text } from '@codemirror/state'
+import { Decoration, Direction, drawSelection, dropCursor, EditorView, highlightActiveLine, keymap, lineNumbers, placeholder, type DecorationSet } from '@codemirror/view'
 import { defaultKeymap, history, historyKeymap, indentLess, indentMore } from '@codemirror/commands'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
 import { indentUnit, syntaxHighlighting } from '@codemirror/language'
 import { languages } from '@codemirror/language-data'
-import { active, cursor, finding, jump, live, topLine, type Doc } from '../state'
+import { active, addImage, cursor, finding, jump, live, topLine, type Doc } from '../state'
 import { settings } from '../settings'
 import { t } from '../lib/i18n'
 import { tokens } from '../lib/tokens'
-import { lineDirs, type DirMode } from '../lib/direction'
+import { itemStart, lineDirs, remembered, type DirMode } from '../lib/direction'
 import { tableFromTsv } from '../lib/format'
 import type { Span } from '../lib/search'
 import { drives, follow, isDriver, report } from './sync'
+import { followLinks, live as formatted } from './live'
+import { selectionBar } from './selection'
 
 // ---- Direction: each line gets its own, so Persian and English lines each read correctly.
 const setDir = StateEffect.define<DirMode>()
 const lineMark = (dir: string) => Decoration.line({ attributes: { dir } })
 const RTL = lineMark('rtl')
 const LTR = lineMark('ltr')
+/** An item in the other language: the list keeps its side, the sentence reads its own way. */
+const inner = {
+  rtl: Decoration.mark({ class: 'own-dir', attributes: { dir: 'rtl' }, bidiIsolate: Direction.RTL }),
+  ltr: Decoration.mark({ class: 'own-dir', attributes: { dir: 'ltr' }, bidiIsolate: Direction.LTR }),
+}
 function dirMarks(doc: Text, mode: DirMode): DecorationSet {
   const builder = new RangeSetBuilder<Decoration>()
   const dirs = mode === 'auto' ? lineDirs(doc.iterLines()) : null
   let n = 0
   let pos = 0
   for (const line of doc.iterLines()) {
-    builder.add(pos, pos, (dirs ? dirs[n++] : mode) === 'rtl' ? RTL : LTR)
+    const dir = dirs ? dirs[n++] : (mode as 'rtl' | 'ltr')
+    builder.add(pos, pos, dir === 'rtl' ? RTL : LTR)
+    const start = dirs ? itemStart(line) : 0
+    const own = start && start < line.length ? remembered(line) : null
+    if (own && own !== dir) builder.add(pos + start, pos + line.length, inner[own])
     pos += line.length + 1
   }
   return builder.finish()
@@ -38,7 +49,8 @@ const direction = StateField.define<{ mode: DirMode; marks: DecorationSet }>({
     for (const e of tr.effects) if (e.is(setDir)) mode = e.value
     return tr.docChanged || mode !== value.mode ? { mode, marks: dirMarks(tr.newDoc, mode) } : value
   },
-  provide: (f) => EditorView.decorations.from(f, (v) => v.marks),
+  // Lowest precedence puts the isolating element outside every other mark.
+  provide: (f) => [Prec.lowest(EditorView.decorations.from(f, (v) => v.marks)), EditorView.bidiIsolatedRanges.from(f, (v) => v.marks)],
 })
 
 // ---- Search highlights
@@ -58,6 +70,14 @@ const matches = StateField.define<DecorationSet>({
 const LIST = /^\s*(?:[-+*]|\d{1,9}[.)])\s/
 const paste = EditorView.domEventHandlers({
   paste(event, view) {
+    const picture = [...(event.clipboardData?.files ?? [])].find((f) => f.type.startsWith('image/'))
+    if (picture && !event.clipboardData?.getData('text/plain')) {
+      event.preventDefault()
+      const type = picture.type.split('/')[1].replace('jpeg', 'jpg').replace('svg+xml', 'svg')
+      const time = new Date().toLocaleString('sv-SE').replace(/[-:]/g, '').replace(' ', '-')
+      void picture.arrayBuffer().then((data) => addImage({ name: `image-${time}.${type}`, data: new Uint8Array(data) }))
+      return true
+    }
     const text = event.clipboardData?.getData('text/plain') ?? ''
     const { from, to, empty } = view.state.selection.main
     const table = tableFromTsv(text)
@@ -104,13 +124,16 @@ const halfSpace = (view: EditorView) => {
 
 const gutter = new Compartment()
 const hint = new Compartment()
+const look = new Compartment()
+/** Split view shows plain source; the page next to it already shows the result. */
+const lookFor = (doc: Doc | null) => (doc && doc.mode.value === 'edit' && settings.value.symbols === 'line' ? formatted : [])
 const extensions = (): Extension[] => [
   history(), drawSelection(), dropCursor(), EditorView.lineWrapping, EditorState.allowMultipleSelections.of(true),
   EditorView.perLineTextDirection.of(true), highlightActiveLine(), indentUnit.of('  '),
   gutter.of(settings.peek().lineNumbers ? lineNumbers() : []), hint.of(placeholder(t('Start writing…'))),
   EditorView.contentAttributes.of({ spellcheck: 'true', 'aria-label': 'Markdown' }),
   markdown({ base: markdownLanguage, codeLanguages: languages }), syntaxHighlighting(tokens),
-  direction, matches, paste,
+  direction, matches, paste, look.of([]), followLinks, selectionBar,
   keymap.of([
     {
       key: 'Tab',
@@ -162,10 +185,29 @@ export default function Editor({ hidden }: { hidden?: boolean }) {
       view.scrollDOM.scrollTop = block.top + block.height * (line - whole) + view.documentPadding.top - pad
     }
 
+    live.caret = () => view.state.selection.main.head
     live.mark = (spans, current) =>
       view.dispatch({
         effects: [setMatches.of({ spans, current }), ...(spans[current] ? [EditorView.scrollIntoView(spans[current][0], { y: 'center' })] : [])],
       })
+
+    /** Formatting and fonts change line heights just after opening, so check the landing a few times. */
+    const land = (target: Doc, at: number) => {
+      let touched = false
+      const stop = () => (touched = true)
+      const inputs = ['wheel', 'keydown', 'pointerdown', 'touchstart'] as const
+      inputs.forEach((type) => view.dom.addEventListener(type, stop, { passive: true }))
+      const go = () => view.dispatch({ effects: EditorView.scrollIntoView(at, { y: 'start', yMargin: pad }) })
+      const check = (left: number) => {
+        if (touched || doc !== target || editorView.current !== view || !left) return inputs.forEach((type) => view.dom.removeEventListener(type, stop))
+        const box = view.coordsAtPos(at)
+        const off = box ? box.top - view.scrollDOM.getBoundingClientRect().top - pad : Infinity
+        if (Math.abs(off) > 12) go()
+        setTimeout(() => check(left - 1), 90)
+      }
+      go()
+      setTimeout(() => check(6), 60)
+    }
 
     const stopDoc = effect(() => {
       const next = active.value
@@ -183,7 +225,7 @@ export default function Editor({ hidden }: { hidden?: boolean }) {
         if (doc !== next || !visible()) return
         // Lines off screen only have estimated heights, so let the editor measure its way there.
         const at = view.state.doc.line(Math.min(Math.round(next.line) + 1, view.state.doc.lines)).from
-        if (next.line > 0) view.dispatch({ effects: EditorView.scrollIntoView(at, { y: 'start', yMargin: pad }) })
+        if (next.line > 0) land(next, at)
         if (next.mode.peek() === 'edit' && !finding.peek()) view.focus()
       })
     })
@@ -195,6 +237,10 @@ export default function Editor({ hidden }: { hidden?: boolean }) {
       const { lineNumbers: numbers } = settings.value
       view.dispatch({ effects: [gutter.reconfigure(numbers ? lineNumbers() : []), hint.reconfigure(placeholder(t('Start writing…')))] })
       view.requestMeasure()
+    })
+    const stopLook = effect(() => {
+      const next = lookFor(active.value)
+      view.dispatch({ effects: look.reconfigure(next) })
     })
     const stopFollow = follow('editor', scrollTo)
     const stopJump = effect(() => {
@@ -223,9 +269,9 @@ export default function Editor({ hidden }: { hidden?: boolean }) {
     view.scrollDOM.addEventListener('scroll', onScroll, { passive: true })
     return () => {
       if (doc) doc.editor = view.state
-      stopDoc(); stopDir(); stopSettings(); stopFollow(); stopJump()
+      stopDoc(); stopLook(); stopDir(); stopSettings(); stopFollow(); stopJump()
       cancelAnimationFrame(frame)
-      live.doc = live.dispatch = live.mark = null
+      live.doc = live.dispatch = live.mark = live.caret = null
       editorView.current = null
       view.destroy()
     }

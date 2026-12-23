@@ -8,6 +8,7 @@ export interface Settings {
   editorFont: 'mono' | 'sans'
   size: number
   width: 'narrow' | 'comfortable' | 'wide' | 'full'
+  symbols: 'line' | 'always'
   lineNumbers: boolean
   autosave: boolean
   openIn: Mode
@@ -19,7 +20,7 @@ export interface Settings {
 const KEY = 'mark-dawn:settings'
 export const defaults: Settings = {
   theme: 'system', language: navigator.language.startsWith('fa') ? 'fa' : 'en', readingFont: 'sans', editorFont: 'mono', size: 17, width: 'comfortable',
-  lineNumbers: false, autosave: false, openIn: 'read', sidebar: false, sidebarTab: 'outline', split: 0.5,
+  symbols: 'line', lineNumbers: false, autosave: false, openIn: 'read', sidebar: false, sidebarTab: 'outline', split: 0.5,
 }
 
 function load(): Settings {

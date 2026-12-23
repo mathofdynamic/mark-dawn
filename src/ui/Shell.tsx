@@ -1,10 +1,10 @@
-import { signal } from '@preact/signals'
+import { effect, signal } from '@preact/signals'
 import type { ComponentType } from 'preact'
 import { useEffect, useErrorBoundary, useMemo, useRef, useState } from 'preact/hooks'
 import { actions, DIRECTION, keyboard, size, toggleSidebar, turnDirection, type Action } from '../actions'
 import {
-  active, asking, closeDoc, cursor, docs, dropping, finding, focusMode, folder, jump, moveTab, newDoc, openData, openDialog, openFolder, openPath, openTour,
-  overlay, recent, rendered, restore, setFocusMode, setMode, toast, topLine, type Doc,
+  active, addImage, asking, closeDoc, cursor, docs, dropping, finding, focusMode, folder, jump, moveTab, newDoc, openData, openDialog, openFolder, openPath, openTour,
+  overlay, recent, reload, rendered, restore, say, setFocusMode, setMode, toast, topLine, type Doc,
 } from '../state'
 import { baseName, dirName, platform, type Entry } from '../platform'
 import { set, settings, SIZES, stepSize, type Mode, type Settings } from '../settings'
@@ -13,6 +13,7 @@ import type { Dir } from '../lib/direction'
 import { num, t } from '../lib/i18n'
 import { FindBar } from './FindBar'
 import { Icon, type IconName } from './icons'
+import { Modal } from './Modal'
 import { Popover } from './Popover'
 import { Reader } from './Reader'
 
@@ -99,7 +100,7 @@ function TopBar() {
       <Popover open={overlay.value === 'menu'} setOpen={(o) => (overlay.value = o ? 'menu' : null)} label={t('More')} button={<Icon name="more" />} cls="tool">
         <Item action={actions.open} /><Item action={actions.folder} /><hr />
         <Item action={actions.save} /><Item action={actions.saveAs} /><hr />
-        <Item action={actions.find} /><Item action={actions.focus} /><Item action={actions.direction} /><hr />
+        <Item action={actions.find} /><Item action={actions.focus} /><Item action={actions.direction} /><Item action={actions.persian} /><hr />
         <Item action={actions.html} /><Item action={actions.print} /><hr />
         <Item action={actions.settings} />
       </Popover>
@@ -180,6 +181,10 @@ function Sidebar() {
 }
 
 // ---------- Work area
+const PersianSheet = signal<ComponentType | null>(null)
+effect(() => {
+  if (overlay.value === 'persian' && !PersianSheet.peek()) void import('./Persian').then((m) => (PersianSheet.value = m.PersianSheet))
+})
 const Writing = signal<ComponentType<{ hidden?: boolean }> | null>(null)
 let loadingEditor: Promise<void> | null = null
 const loadEditor = () => (loadingEditor ??= import('./Writing').then((m) => void (Writing.value = m.default)))
@@ -204,6 +209,13 @@ function Work() {
   return (
     <main class="work" data-mode={mode} ref={box} style={{ '--split': settings.value.split }}>
       {finding.value && <FindBar />}
+      {doc.conflict.value && (
+        <div class="notice" role="alert">
+          <span>{t('This file changed on disk.')}</span>
+          <button type="button" class="btn small" onClick={() => void reload(doc).catch((e) => say(String(e), true))}>{t('Load that version')}</button>
+          <button type="button" class="btn small" onClick={() => (doc.conflict.value = false)}>{t('Keep mine')}</button>
+        </div>
+      )}
       {mode !== 'read' && (Pane ? <Pane /> : <section class="writing" />)}
       {mode === 'split' && (
         <div class="handle" role="separator" aria-orientation="vertical" aria-label={t('Split')} tabIndex={0} aria-valuenow={Math.round(settings.value.split * 100)} onPointerDown={drag}
@@ -266,20 +278,6 @@ function Welcome() {
 }
 
 // ---------- Overlays
-function Modal({ label, cls, close, children }: { label: string; cls: string; close: () => void; children: preact.ComponentChildren }) {
-  const ref = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
-    const back = document.activeElement as HTMLElement | null
-    ref.current!.showModal()
-    return () => back?.isConnected ? back.focus({ preventScroll: true }) : undefined
-  }, [])
-  return (
-    <dialog ref={ref} class={cls} aria-label={label} onCancel={(e) => { e.preventDefault(); close() }} onPointerDown={(e) => { if (e.target === ref.current) close() }}>
-      <div class="sheet">{children}</div>
-    </dialog>
-  )
-}
-
 interface Choice { group: string; label: string; detail?: string; icon: IconName; dir?: Dir; run: () => void }
 function Palette() {
   const [query, setQuery] = useState('')
@@ -361,7 +359,8 @@ function SettingsSheet() {
         <Pick name="width" label="Page width" options={[['narrow', 'Narrow'], ['comfortable', 'Comfortable'], ['wide', 'Wide'], ['full', 'Full']]} />
         <Pick name="openIn" label="Open files in" options={[['read', 'Read'], ['edit', 'Edit'], ['split', 'Split']]} />
         <h3>{t('Editing')}</h3>
-        <Pick name="editorFont" label="Editor font" options={[['mono', 'Mono'], ['sans', 'Sans']]} />
+        <Pick name="symbols" label="Markdown symbols" options={[['line', 'Only on the current line'], ['always', 'Always']]} />
+        <Pick name="editorFont" label="Source font" options={[['mono', 'Mono'], ['sans', 'Sans']]} />
         <Toggle name="lineNumbers" label="Line numbers" />
         <Toggle name="autosave" label="Save automatically" help="Saves files a moment after you stop typing." />
       </div>
@@ -382,7 +381,10 @@ export function Shell() {
   const [error, reset] = useErrorBoundary((e) => console.error(e))
   useEffect(() => {
     addEventListener('keydown', keyboard, true)
-    platform.onOpen((file) => openData(file), (over) => (dropping.value = over))
+    platform.onOpen((file) => openData(file), (over) => (dropping.value = over), (image) => {
+      if (active.value && active.value.mode.value !== 'read') void addImage(image)
+      else say(t('Switch to editing to add a picture.'))
+    })
     // Warm the editor once the first document is on screen, so switching is instant.
     const id = setTimeout(loadEditor, 400)
     const left = () => { if (!document.fullscreenElement && !platform.desktop) setFocusMode(false) }
@@ -402,6 +404,7 @@ export function Shell() {
       {active.value && !focusMode.value && <StatusBar />}
       {overlay.value === 'palette' && <Palette />}
       {overlay.value === 'settings' && <SettingsSheet />}
+      {overlay.value === 'persian' && active.value && PersianSheet.value && <PersianSheet.value />}
       {asking.value && <Question />}
       {toast.value && <div class={toast.value.bad ? 'toast bad' : 'toast'} role={toast.value.bad ? 'alert' : 'status'}><span dir="auto">{toast.value.text}</span>{toast.value.bad && <button type="button" class="tool" aria-label={t('Dismiss')} onClick={() => (toast.value = null)}><Icon name="close" size={14} /></button>}</div>}
       {dropping.value && <div class="dropzone"><p>{t('Drop to open')}</p></div>}
