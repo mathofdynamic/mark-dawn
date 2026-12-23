@@ -7,12 +7,16 @@
     <script>
       // Paint the right background before anything else loads.
       try {
-        var s = JSON.parse(localStorage.getItem('mark-dawn:settings') || '{}').theme || 'system'
-        document.documentElement.dataset.theme = s === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : s
+        var r = document.documentElement.dataset, b = window.__BOOT__ || {}, s = JSON.parse(localStorage.getItem('mark-dawn:settings') || '{}')
+        r.look = s.look || (s.theme === 'sepia' ? 'paper' : 'windows')
+        var m = s.scheme || s.theme || 'system'
+        r.theme = r.look === 'paper' ? 'light' : m === 'light' || m === 'dark' ? m : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+        r.material = b.material && r.look === 'windows' && s.material !== 'none' ? 'on' : 'off'
       } catch (e) {}
     </script>
     <style>
-      html { background: #fbfbfd } html[data-theme=dark] { background: #14151d } html[data-theme=sepia] { background: #f3eadb }
+      html { background: #f3f3f3 } html[data-theme=dark] { background: #202020 } html[data-look=dawn] { background: #ececf4 } html[data-look=dawn][data-theme=dark] { background: #1b1c27 }
+      html[data-look=paper] { background: #e8dcc8 } html[data-material=on] { background: transparent }
     </style>
   </head>
   <body>

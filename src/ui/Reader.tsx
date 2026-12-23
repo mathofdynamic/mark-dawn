@@ -6,7 +6,7 @@ import { openLink } from '../links'
 import { clean, taskEdit, type Block } from '../lib/markdown'
 import { t } from '../lib/i18n'
 import { drives, follow, isDriver, report } from './sync'
-import { settings } from '../settings'
+import { motion, settings } from '../settings'
 
 let highlighter: Promise<typeof import('../lib/highlight')> | null = null
 /** Code is coloured as it comes into view, so a long file opens as fast as a short one. */
@@ -88,7 +88,7 @@ export function Reader({ hidden }: { hidden?: boolean }) {
     const long = () => page.classList.contains('long')
     const scrollTo = (line: number, smooth = false) => {
       const go = (behavior: ScrollBehavior) => view.scrollTo({ top: line <= 0 ? 0 : between(line, 'line', 'top') - pad, behavior })
-      go(smooth && !long() && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant')
+      go(smooth && !long() && motion.peek() === 'full' ? 'smooth' : 'instant')
       // In long files unseen blocks have estimated heights; settle once the target has been laid out.
       if (long()) for (const wait of [1, 2, 3]) later(wait, () => { marks = null; go('instant') })
     }
@@ -97,6 +97,7 @@ export function Reader({ hidden }: { hidden?: boolean }) {
       requestAnimationFrame(() => (turn !== landing ? undefined : frames > 1 ? later(frames - 1, act, turn) : act()))
 
     let shown = false
+    let arriving = 0
     const stopRender = effect(() => {
       const doc = active.value
       if (!doc) return
@@ -126,6 +127,14 @@ export function Reader({ hidden }: { hidden?: boolean }) {
       page.classList.toggle('long', next.length > 400)
       blocks = next
       marks = null
+      if (fresh && !document.documentElement.dataset.swap) {
+        page.classList.remove('arrive')
+        void page.offsetWidth
+        page.classList.add('arrive')
+        // Only the opening is animated, never the blocks that change while someone types.
+        clearTimeout(arriving)
+        arriving = window.setTimeout(() => page.classList.remove('arrive'), 750)
+      }
       owner = doc
       if (place) requestAnimationFrame(() => { marks = null; if (owner === doc) scrollTo(doc.line) })
     })

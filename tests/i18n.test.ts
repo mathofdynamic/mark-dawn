@@ -10,8 +10,8 @@ it('every interface text has a Persian translation', async () => {
   const missing = new Set<string>()
   for (const file of files) {
     const code = readFileSync(`src/${file}`, 'utf8')
-    const used = [...code.matchAll(/\bt\('([^']+)'/g), ...code.matchAll(/\b(?:label|help)(?:=|: )["']([A-Z][^"']+)["']/g)]
-    for (const [, key] of used) if (!(key in fa)) missing.add(key)
+    const used = [...code.matchAll(/\bt\('([^']+)'/g), ...code.matchAll(/\b(?:pick|toggle|slide)\([^']*'[^']+', '([^']+)'(?:, '([^']+)')?/g), ...code.matchAll(/\b(?:label|help)(?:=|: )["']([A-Z][^"']+)["']/g)]
+    for (const [, ...keys] of used) for (const key of keys) if (key && !(key in fa)) missing.add(key)
   }
   expect([...missing]).toEqual([])
 })

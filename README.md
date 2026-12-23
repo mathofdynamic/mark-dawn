@@ -14,7 +14,8 @@ A calm Markdown reader and editor that treats Persian and English as equals. Fil
 - **Your work is safe.** Unsaved tabs come back after a crash or restart, saves are atomic, and a file changed by another program is never overwritten without asking.
 - **Old files open correctly.** UTF-8, UTF-16 and Windows-1256 are detected and kept.
 - Focus mode (`F11`), tabs, folder and outline sidebar, find while reading, replace, clickable task lists, HTML export, print to PDF.
-- Light, sepia and dark themes. English and Persian interface.
+- **At home on Windows 11.** Mica backdrop, your accent colour, tabs in the title bar and snap layouts. Dawn and Paper looks are there too.
+- Smooth motion, frosted glass, and about 30 settings in one searchable place. English and Persian interface.
 
 | Shortcut | Action |
 | --- | --- |
@@ -23,6 +24,7 @@ A calm Markdown reader and editor that treats Persian and English as equals. Fil
 | `Ctrl+F` / `Ctrl+H` | Find / replace |
 | `Ctrl+B` `Ctrl+I` `Ctrl+K` | Bold, italic, link |
 | `Ctrl+1` to `Ctrl+4` | Heading level |
+| `Ctrl+.` | Fit the page to the window |
 | `Ctrl+Shift+E` | Sidebar |
 | `Ctrl+Shift+T` | Reopen a closed tab |
 | `Shift+Space` | Persian half-space |

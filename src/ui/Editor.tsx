@@ -125,13 +125,26 @@ const halfSpace = (view: EditorView) => {
 const gutter = new Compartment()
 const hint = new Compartment()
 const look = new Compartment()
+const options = new Compartment()
+const chosen = () => {
+  const s = settings.value
+  return [
+    indentUnit.of(' '.repeat(s.indent)), EditorView.contentAttributes.of({ spellcheck: String(s.spellcheck) }),
+    EditorView.editorAttributes.of({ class: s.activeLine ? 'mark-line' : '' }),
+  ]
+}
+/** Keeps the line being written in the middle; clicking around does not move the page. */
+const typewriter = EditorView.updateListener.of((u) => {
+  if (!settings.peek().typewriter || !u.selectionSet || u.transactions.some((tr) => tr.isUserEvent('select.pointer'))) return
+  requestAnimationFrame(() => u.view.dispatch({ effects: EditorView.scrollIntoView(u.view.state.selection.main.head, { y: 'center' }) }))
+})
 /** Split view shows plain source; the page next to it already shows the result. */
 const lookFor = (doc: Doc | null) => (doc && doc.mode.value === 'edit' && settings.value.symbols === 'line' ? formatted : [])
 const extensions = (): Extension[] => [
   history(), drawSelection(), dropCursor(), EditorView.lineWrapping, EditorState.allowMultipleSelections.of(true),
-  EditorView.perLineTextDirection.of(true), highlightActiveLine(), indentUnit.of('  '),
+  EditorView.perLineTextDirection.of(true), highlightActiveLine(), options.of([]), typewriter,
   gutter.of(settings.peek().lineNumbers ? lineNumbers() : []), hint.of(placeholder(t('Start writing…'))),
-  EditorView.contentAttributes.of({ spellcheck: 'true', 'aria-label': 'Markdown' }),
+  EditorView.contentAttributes.of({ 'aria-label': 'Markdown' }),
   markdown({ base: markdownLanguage, codeLanguages: languages }), syntaxHighlighting(tokens),
   direction, matches, paste, look.of([]), followLinks, selectionBar,
   keymap.of([
@@ -140,7 +153,7 @@ const extensions = (): Extension[] => [
       run: (view) => {
         const { state } = view
         if (!state.selection.main.empty || LIST.test(state.doc.lineAt(state.selection.main.head).text)) return indentMore(view)
-        view.dispatch(state.replaceSelection('  '))
+        view.dispatch(state.replaceSelection(' '.repeat(settings.peek().indent)))
         return true
       },
       shift: indentLess,
@@ -177,7 +190,8 @@ export default function Editor({ hidden }: { hidden?: boolean }) {
       cursor.value = { line: line.number, column: head - line.from + 1 }
     }
     const visible = () => view.dom.offsetParent !== null
-    const pad = 28
+    // Clear of the floating format bar
+    const pad = settings.peek().formatBar ? 72 : 28
     const scrollTo = (line: number) => {
       const whole = Math.min(Math.floor(line), view.state.doc.lines - 1)
       if (line <= 0) return void (view.scrollDOM.scrollTop = 0)
@@ -238,6 +252,10 @@ export default function Editor({ hidden }: { hidden?: boolean }) {
       view.dispatch({ effects: [gutter.reconfigure(numbers ? lineNumbers() : []), hint.reconfigure(placeholder(t('Start writing…')))] })
       view.requestMeasure()
     })
+    const stopOptions = effect(() => {
+      void active.value
+      view.dispatch({ effects: options.reconfigure(chosen()) })
+    })
     const stopLook = effect(() => {
       const next = lookFor(active.value)
       view.dispatch({ effects: look.reconfigure(next) })
@@ -269,7 +287,7 @@ export default function Editor({ hidden }: { hidden?: boolean }) {
     view.scrollDOM.addEventListener('scroll', onScroll, { passive: true })
     return () => {
       if (doc) doc.editor = view.state
-      stopDoc(); stopLook(); stopDir(); stopSettings(); stopFollow(); stopJump()
+      stopDoc(); stopOptions(); stopLook(); stopDir(); stopSettings(); stopFollow(); stopJump()
       cancelAnimationFrame(frame)
       live.doc = live.dispatch = live.mark = live.caret = null
       editorView.current = null

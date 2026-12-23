@@ -10,7 +10,7 @@ const RULES: [Rule, string, string][] = [
 ]
 const SHOWN = 100
 
-export function PersianSheet() {
+export function PersianSheet({ closing }: { closing: boolean }) {
   const doc = active.value!
   const [on, setOn] = useState<Rule[]>(['letters', 'spaces', 'marks'])
   const [skipped, setSkipped] = useState<number[]>([])
@@ -25,7 +25,7 @@ export function PersianSheet() {
   }
   const words = (list: [string, boolean][], tag: 'del' | 'ins') => list.map(([word, changed], i) => (changed ? (tag === 'del' ? <del key={i}>{word}</del> : <ins key={i}>{word}</ins>) : word))
   return (
-    <Modal label={t('Clean up Persian text')} cls="persian" close={close}>
+    <Modal label={t('Clean up Persian text')} cls="persian" close={close} closing={closing}>
       <h2>{t('Clean up Persian text')}</h2>
       <div class="rules">
         {RULES.map(([id, label, sample]) => (

@@ -1,5 +1,6 @@
 import type { ComponentChildren } from 'preact'
 import { useEffect, useRef } from 'preact/hooks'
+import { Presence } from './motion'
 
 /** A menu button that behaves: arrows, Escape, click outside, focus returned. */
 export function Popover({ open, setOpen, label, button, cls, children }: {
@@ -30,7 +31,7 @@ export function Popover({ open, setOpen, label, button, cls, children }: {
   return (
     <div class="pop" ref={root}>
       <button type="button" class={cls} aria-label={label} title={label} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>{button}</button>
-      {open && <div class="menu" role="menu" aria-label={label}>{children}</div>}
+      <Presence when={open} ms={160}>{(closing) => <div class={closing ? 'menu closing' : 'menu'} role="menu" aria-label={label}>{children}</div>}</Presence>
     </div>
   )
 }

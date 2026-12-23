@@ -104,6 +104,35 @@ $top.Dispose(); $end.Dispose()
 $changed = [math]::Round(100 * $different / $checked, 1)
 if ($changed -lt 2) { throw "The editor did not scroll: only $changed % of the page changed." }
 
+# The look on real Windows: Settings, the snap layout chooser over the maximise button, and maximising with it.
+[Windows.Forms.SendKeys]::SendWait('^,')
+Start-Sleep -Seconds 2
+Save-Screen 'settings'
+[Windows.Forms.SendKeys]::SendWait('{ESC}')
+Start-Sleep -Seconds 1
+Add-Type @'
+using System; using System.Runtime.InteropServices;
+public static class Frame {
+  [StructLayout(LayoutKind.Sequential)] public struct Box { public int Left, Top, Right, Bottom; }
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out Box b);
+  [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr h);
+  [DllImport("user32.dll")] public static extern int GetDpiForWindow(IntPtr h);
+}
+'@
+$box = New-Object Frame+Box
+[void][Frame]::GetWindowRect($app.MainWindowHandle, [ref]$box)
+$scale = [Frame]::GetDpiForWindow($app.MainWindowHandle) / 96
+$x = [int]($box.Right - 69 * $scale); $y = [int]($box.Top + 17 * $scale)
+[void][Native]::SetCursorPos($x - 200, $y + 200); Start-Sleep -Milliseconds 300
+[void][Native]::SetCursorPos($x, $y); Start-Sleep -Seconds 2
+Save-Screen 'snap-layouts'
+[Windows.Forms.SendKeys]::SendWait('{ESC}'); Start-Sleep -Seconds 1
+foreach ($flag in 2, 4) { [Native]::mouse_event($flag, 0, 0, 0, [UIntPtr]::Zero) }
+Start-Sleep -Seconds 2
+Save-Screen 'maximised'
+if (-not [Frame]::IsZoomed($app.MainWindowHandle)) { throw 'The maximise button does not work.' }
+$buttons = 'work'
+
 # A second launch must reuse the open window.
 Start-Process $exe -ArgumentList "`"$samples\guide.md`""
 [void](Wait-Title $app 'guide.md')
@@ -120,6 +149,7 @@ $size = [math]::Round($setup.Length / 1MB, 1)
 | Document open, next starts | $($times[1]) ms, $($times[2]) ms |
 | Typing and saving | $typing |
 | Editor scrolls to the end | yes ($changed % of the page changed) |
+| Window buttons | $buttons |
 | Second file opens in the same window | yes |
 $(Get-Content update-result.txt -ErrorAction SilentlyContinue)
 "@ | Tee-Object -Append $env:GITHUB_STEP_SUMMARY

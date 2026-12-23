@@ -4,7 +4,7 @@ import { desktop } from './platform.desktop'
 export interface FileData { path: string; name: string; text: string; encoding: string; eol: string; stamp: string }
 export interface Entry { path: string; name: string; dir: boolean }
 export interface SavedTab { path: string | null; name: string; draft: string | null; stamp: string; encoding: string; eol: string; mode: string; line: number; dir: string }
-export interface Session { tabs: SavedTab[]; active: number; folder: string | null; recent: string[]; theme: string }
+export interface Session { tabs: SavedTab[]; active: number; folder: string | null; recent: string[]; theme: string; material: string }
 export interface Boot {
   session: Session | null
   files: FileData[]
@@ -39,6 +39,12 @@ export interface Platform {
   onOpen(open: (file: FileData) => void, hover: (over: boolean) => void, image: (image: { name: string; data: Uint8Array } | { path: string }) => void): void
   setTitle(title: string): void
   fullscreen(on: boolean): Promise<void>
+  /** Families installed on this computer. */
+  fonts(): Promise<string[]>
+  /** Puts the chosen system backdrop behind the window; `scheme` null follows Windows. */
+  backdrop(material: string, scheme: 'light' | 'dark' | null): Promise<void>
+  /** Present when the app draws its own title bar buttons. */
+  window?: { minimize(): void; maximize(): void; close(): void; snap(): void; watch(change: (maximized: boolean) => void): () => void }
 }
 
 export const isImage = (name: string) => /\.(png|jpe?g|gif|webp|svg|avif|bmp)$/i.test(name)

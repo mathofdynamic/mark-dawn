@@ -5,8 +5,10 @@ import {
 import { platform } from './platform'
 import { set, settings, stepSize } from './settings'
 import { num, t } from './lib/i18n'
+import type { IconName } from './ui/icons'
+import { swap } from './ui/motion'
 
-export interface Action { label: string; keys?: string; run: () => void; needsDoc?: boolean }
+export interface Action { icon?: IconName; label: string; keys?: string; run: () => void; needsDoc?: boolean }
 export const find = (kind: 'find' | 'replace' = 'find') => {
   if (!active.value) return
   if (kind === 'replace' && active.value.mode.value === 'read') setMode('edit')
@@ -49,24 +51,25 @@ export const print = () => {
 }
 
 export const actions = {
-  new: { label: 'New document', keys: 'Ctrl+N', run: newDoc },
-  open: { label: 'Open file…', keys: 'Ctrl+O', run: openDialog },
-  folder: { label: 'Open folder…', keys: 'Ctrl+Shift+O', run: openFolder },
-  save: { label: 'Save', keys: 'Ctrl+S', run: () => void save().then((ok) => ok && say(t('Saved'))), needsDoc: true },
-  saveAs: { label: 'Save as…', keys: 'Ctrl+Shift+S', run: () => void save(undefined, true).then((ok) => ok && say(t('Saved'))), needsDoc: true },
-  read: { label: 'Read', keys: 'Ctrl+E', run: () => setMode('read'), needsDoc: true },
-  edit: { label: 'Edit', keys: 'Ctrl+E', run: () => setMode('edit'), needsDoc: true },
-  split: { label: 'Split', keys: 'Ctrl+\\', run: () => setMode('split'), needsDoc: true },
-  find: { label: 'Find', keys: 'Ctrl+F', run: () => find(), needsDoc: true },
+  new: { icon: 'plus', label: 'New document', keys: 'Ctrl+N', run: newDoc },
+  open: { icon: 'file', label: 'Open file…', keys: 'Ctrl+O', run: openDialog },
+  folder: { icon: 'folder', label: 'Open folder…', keys: 'Ctrl+Shift+O', run: openFolder },
+  save: { icon: 'save', label: 'Save', keys: 'Ctrl+S', run: () => void save().then((ok) => ok && say(t('Saved'))), needsDoc: true },
+  saveAs: { icon: 'save', label: 'Save as…', keys: 'Ctrl+Shift+S', run: () => void save(undefined, true).then((ok) => ok && say(t('Saved'))), needsDoc: true },
+  read: { icon: 'read', label: 'Read', keys: 'Ctrl+E', run: () => swap(() => setMode('read')), needsDoc: true },
+  edit: { icon: 'edit', label: 'Edit', keys: 'Ctrl+E', run: () => swap(() => setMode('edit')), needsDoc: true },
+  split: { icon: 'split', label: 'Split', keys: 'Ctrl+\\', run: () => swap(() => setMode('split')), needsDoc: true },
+  find: { icon: 'search', label: 'Find', keys: 'Ctrl+F', run: () => find(), needsDoc: true },
   replace: { label: 'Replace', keys: 'Ctrl+H', run: () => find('replace'), needsDoc: true },
   outline: { label: 'Outline', run: () => set({ sidebar: true, sidebarTab: 'outline' }), needsDoc: true },
   sidebar: { label: 'Show or hide sidebar', keys: 'Ctrl+Shift+E', run: () => toggleSidebar() },
-  focus: { label: 'Focus mode', keys: 'F11', run: () => setFocusMode(!focusMode.value), needsDoc: true },
-  direction: { label: 'Change text direction', run: turnDirection, needsDoc: true },
-  persian: { label: 'Clean up Persian text', run: () => void (overlay.value = 'persian'), needsDoc: true },
-  html: { label: 'Export as HTML…', run: exportHtml, needsDoc: true },
-  print: { label: 'Print or save as PDF…', run: print, needsDoc: true },
-  settings: { label: 'Settings', keys: 'Ctrl+,', run: () => void (overlay.value = 'settings') },
+  fit: { icon: 'fit', label: 'Fit to window', keys: 'Ctrl+.', run: () => set({ width: settings.value.width === 'fit' ? 'auto' : 'fit' }), needsDoc: true },
+  focus: { icon: 'focus', label: 'Focus mode', keys: 'F11', run: () => setFocusMode(!focusMode.value), needsDoc: true },
+  direction: { icon: 'direction', label: 'Change text direction', run: turnDirection, needsDoc: true },
+  persian: { icon: 'sparkle', label: 'Clean up Persian text', run: () => void (overlay.value = 'persian'), needsDoc: true },
+  html: { icon: 'export', label: 'Export as HTML…', run: exportHtml, needsDoc: true },
+  print: { icon: 'print', label: 'Print or save as PDF…', run: print, needsDoc: true },
+  settings: { icon: 'gear', label: 'Settings', keys: 'Ctrl+,', run: () => void (overlay.value = 'settings') },
   close: { label: 'Close tab', keys: 'Ctrl+W', run: () => void closeDoc(), needsDoc: true },
   reopen: { label: 'Reopen closed tab', keys: 'Ctrl+Shift+T', run: reopenTab },
   tour: { label: 'Quick tour', run: () => void openTour() },
@@ -76,7 +79,7 @@ const writing = () => active.value && active.value.mode.value !== 'read'
 const format = (act: (run: typeof import('./commands')) => void) => () => void import('./commands').then(act)
 
 const NAMED: Record<number, string> = {
-  9: 'Tab', 33: 'PageUp', 34: 'PageDown', 107: 'NumpadAdd', 109: 'NumpadSubtract', 187: 'Equal', 188: 'Comma', 189: 'Minus', 220: 'Backslash',
+  9: 'Tab', 33: 'PageUp', 34: 'PageDown', 107: 'NumpadAdd', 109: 'NumpadSubtract', 187: 'Equal', 188: 'Comma', 189: 'Minus', 190: 'Period', 220: 'Backslash',
 }
 /** Remote desktop, on-screen keyboards and text expanders send keys without a physical position. */
 const codeOf = ({ code, keyCode: n }: KeyboardEvent) =>
@@ -102,9 +105,10 @@ export function keyboard(event: KeyboardEvent) {
     KeyS: actions.save.run, 'Shift+KeyS': actions.saveAs.run, KeyW: actions.close.run,
     KeyP: () => (overlay.value = overlay.value === 'palette' ? null : 'palette'), 'Shift+KeyP': () => (overlay.value = 'palette'),
     KeyF: actions.find.run, KeyH: actions.replace.run, Comma: () => (overlay.value = overlay.value === 'settings' ? null : 'settings'),
-    KeyE: () => setMode(active.value?.mode.value === 'read' ? 'edit' : 'read'), Backslash: () => setMode(active.value?.mode.value === 'split' ? 'edit' : 'split'),
+    KeyE: () => swap(() => setMode(active.value?.mode.value === 'read' ? 'edit' : 'read')), Backslash: () => swap(() => setMode(active.value?.mode.value === 'split' ? 'edit' : 'split')),
+    Period: actions.fit.run,
     'Shift+KeyT': reopenTab, 'Shift+PageUp': () => shiftTab(-1), 'Shift+PageDown': () => shiftTab(1),
-    'Shift+KeyE': actions.sidebar.run, Tab: () => cycle(1), 'Shift+Tab': () => cycle(-1),
+    'Shift+KeyE': actions.sidebar.run, Tab: () => swap(() => cycle(1), 'next'), 'Shift+Tab': () => swap(() => cycle(-1), 'back'),
     Equal: () => size(1), 'Shift+Equal': () => size(1), NumpadAdd: () => size(1), Minus: () => size(-1), NumpadSubtract: () => size(-1), Digit0: () => set({ size: 17 }),
     KeyB: writing() && format((r) => r.wrap('**')), KeyI: writing() && format((r) => r.wrap('*')), KeyK: writing() && format((r) => r.link()),
     Digit1: writing() && format((r) => r.lines('h1')), Digit2: writing() && format((r) => r.lines('h2')),

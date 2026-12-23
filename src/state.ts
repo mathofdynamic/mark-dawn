@@ -1,7 +1,7 @@
 import { batch, computed, effect, signal, type Signal } from '@preact/signals'
 import type { EditorState, TransactionSpec } from '@codemirror/state'
 import { Conflict, platform, type FileData, type Session } from './platform'
-import { firstStart, set, settings, theme, type Mode } from './settings'
+import { firstStart, seeThrough, set, settings, theme, type Mode } from './settings'
 import { render } from './lib/markdown'
 import type { DirMode } from './lib/direction'
 import { t } from './lib/i18n'
@@ -15,7 +15,7 @@ export class Doc {
   text: Signal<string>
   saved: Signal<string>
   mode: Signal<Mode>
-  dir: Signal<DirMode> = signal('auto')
+  dir: Signal<DirMode> = signal(settings.peek().direction)
   /** Source line at the top of the view, shared so switching views keeps your place. */
   line = 0
   /** Another program changed the file while there are unsaved edits here. */
@@ -321,7 +321,8 @@ const snapshot = (): Session => ({
   active: active.value ? docs.value.indexOf(active.value) : -1,
   folder: folder.value,
   recent: recent.value,
-  theme: theme.value,
+  theme: settings.value.look === 'paper' ? 'sepia' : theme.value,
+  material: seeThrough.value ? settings.value.material : 'none',
 })
 export const persist = () => platform.saveSession(snapshot()).catch((e) => console.error('session', e))
 
@@ -332,13 +333,15 @@ export async function restore() {
     if (firstStart)
       set({
         language: previous.language === 'persian' ? 'fa' : 'en',
-        theme: previous.auto_theme || previous.theme === 'system' ? 'system' : previous.theme === 'sepia' ? 'sepia' : previous.dark ? 'dark' : 'light',
+        look: previous.theme === 'sepia' ? 'paper' : 'windows',
+        scheme: previous.auto_theme || previous.theme === 'system' ? 'system' : previous.dark ? 'dark' : 'light',
       })
   }
   if (session) {
     const tabs = await Promise.all(
       session.tabs.map(async (tab) => {
         const file = tab.path ? (disk?.[tab.path] ?? (await platform.read(tab.path).catch(() => null))) : null
+        if (!settings.value.reopen && tab.draft === null) return null
         if (tab.draft === null && !file) return say(t('Could not find “{0}”.', tab.name), true), null
         const doc = new Doc(file ?? { path: tab.path ?? undefined, name: tab.name, stamp: tab.stamp }, tab.mode as Mode)
         if (tab.draft !== null) {
@@ -380,6 +383,10 @@ export async function restore() {
   })
   effect(() => { topLine.value = active.value?.line ?? 0 })
   effect(() => { if (!active.value) setFocusMode(false) })
+  effect(() => {
+    const { material, scheme, look } = settings.value
+    void platform.backdrop(seeThrough.value ? material : 'none', look === 'paper' ? 'light' : scheme === 'system' ? null : scheme).catch(() => {})
+  })
   addEventListener('focus', checkDisk)
   const poll = async () => {
     if (document.visibilityState === 'visible') await checkDisk()

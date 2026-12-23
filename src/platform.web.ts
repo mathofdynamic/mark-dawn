@@ -82,6 +82,9 @@ export function browser(): Platform {
       })
     },
     setTitle: (title) => void (document.title = title),
+    fonts: async () => ['Arial', 'Georgia', 'Tahoma', 'Times New Roman', 'Verdana'],
+    // The browser has no Mica; app.css paints a stand-in so the look can be judged.
+    backdrop: async () => void (document.documentElement.dataset.preview = 'on'),
     async fullscreen(on) {
       if (on) await document.documentElement.requestFullscreen?.()
       else if (document.fullscreenElement) await document.exitFullscreen()

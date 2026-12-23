@@ -1,14 +1,20 @@
 .reader { flex: 1; min-height: 0; overflow: hidden auto; position: relative; outline: none; }
-.prose { font: 400 var(--size)/1.72 var(--ui); max-width: var(--measure); margin: 0 auto; padding: 44px 32px 30vh; overflow-wrap: anywhere; }
+.pane, .writing { container-type: inline-size; }
+.prose { font: 400 var(--size)/var(--leading) var(--read-ltr); max-width: var(--measure); margin: 0 auto; padding: 48px 32px 30vh; overflow-wrap: anywhere; }
 .prose.long > .block { content-visibility: auto; contain-intrinsic-size: auto 90px; }
-[data-width='narrow'] { --measure: 620px; } [data-width='comfortable'] { --measure: 760px; } [data-width='wide'] { --measure: 980px; } [data-width='full'] { --measure: none; }
-[data-reading='serif'] .prose { font-family: Georgia, 'Noto Naskh Arabic', 'Times New Roman', Vazirmatn, serif; }
+/* Automatic grows with the space it has; Fit takes all of it. */
+[data-width='auto'] { --measure: clamp(720px, 76cqi, 1440px); } [data-width='narrow'] { --measure: 640px; } [data-width='comfortable'] { --measure: 800px; } [data-width='wide'] { --measure: 1100px; } [data-width='fit'] { --measure: 100%; }
+[data-width='fit'] .prose, [data-width='fit'] .live .cm-content { padding-inline: clamp(20px, 4cqi, 72px); }
 
 /* Persian needs its own font first and more air between lines; Latin words inside follow along. */
-.prose [dir='rtl'] { text-align: right; line-height: 1.95; font-family: Vazirmatn, 'Inter Variable', sans-serif; }
-.prose [dir='ltr'] { text-align: left; line-height: 1.72; font-family: 'Inter Variable', Vazirmatn, sans-serif; }
-[data-reading='serif'] .prose [dir='rtl'] { font-family: 'Noto Naskh Arabic', 'Traditional Arabic', Vazirmatn, Georgia, serif; }
-[data-reading='serif'] .prose [dir='ltr'] { font-family: Georgia, 'Times New Roman', Vazirmatn, serif; }
+.prose [dir='rtl'] { text-align: right; line-height: calc(var(--leading) + 0.2); font-family: var(--read-rtl); }
+.prose [dir='ltr'] { text-align: left; line-height: var(--leading); font-family: var(--read-ltr); }
+[data-justify='on'] .prose p { text-align: justify; hyphens: auto; }
+[data-wrap='on'] .prose pre code { white-space: pre-wrap; overflow-wrap: anywhere; }
+.pane { timeline-scope: --page; } .reader { scroll-timeline: --page; }
+.progress { position: absolute; inset: 0 0 auto; z-index: 4; height: 3px; border-radius: 0 2px 2px 0; background: var(--accent); transform-origin: left; animation: progress linear; animation-timeline: --page; } [dir='rtl'] .progress { transform-origin: right; }
+@keyframes progress { from { transform: scaleX(0); } }
+@supports not (animation-timeline: scroll()) { .progress { display: none; } }
 .prose .own { display: block; }
 .prose [dir='rtl'] > li > .own, .prose [dir='rtl'] > li > p, .prose .table[dir='rtl'] :is(td, th) { text-align: right; }
 .prose [dir='ltr'] > li > .own, .prose [dir='ltr'] > li > p, .prose .table[dir='ltr'] :is(td, th) { text-align: left; }
@@ -58,5 +64,5 @@
 .flash > * { animation: flash 1.3s ease-out; }
 @keyframes flash { from { background: var(--tint); box-shadow: 0 0 0 7px var(--tint); border-radius: 3px; } }
 ::highlight(hit) { background: var(--hit); } ::highlight(hit-now) { background: var(--hit-now); color: #14151d; }
-@media (max-width: 719px) { .prose { padding: 26px 20px 30vh; } .prose h1 { font-size: 1.65em; } }
+@media (max-width: 719px) { .prose { padding: 28px 20px 30vh !important; } .prose h1 { font-size: 1.65em; } }
 @media print { .prose .task input { print-color-adjust: exact; } .prose { max-width: none; padding: 0; font-size: 11.5pt; } .prose pre, .prose blockquote, .prose tr { break-inside: avoid; } .prose :is(h1, h2, h3) { break-after: avoid; } .prose pre code { white-space: pre-wrap; } }

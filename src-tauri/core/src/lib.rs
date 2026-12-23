@@ -211,6 +211,7 @@ pub struct Session {
     pub recent: Vec<String>,
     /// Last theme on screen, so the empty window already has the right colour.
     pub theme: String,
+    pub material: String,
 }
 
 pub fn save_session(path: &Path, session: &Session) -> io::Result<()> {

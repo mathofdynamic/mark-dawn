@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod native;
 #[cfg(windows)]
 mod previous;
 
@@ -10,7 +11,10 @@ use std::{
     sync::Mutex,
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
-use tauri::{window::Color, AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
+use tauri::{
+    window::{Color, Effect, EffectsBuilder},
+    AppHandle, Emitter, Manager, State, Theme, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
+};
 use tauri_plugin_window_state::StateFlags;
 
 type Reply<T> = Result<T, String>;
@@ -140,11 +144,38 @@ fn tabs_on_disk(app: &AppHandle, session: &Session) -> HashMap<String, FileData>
     files
 }
 
+fn effect(material: &str) -> Option<Effect> {
+    match material {
+        "mica" => Some(Effect::Mica),
+        "tabbed" => Some(Effect::Tabbed),
+        "acrylic" => Some(Effect::Acrylic),
+        _ => None,
+    }
+}
+
+#[tauri::command]
+fn backdrop(window: WebviewWindow, material: &str, scheme: Option<&str>) -> Reply<()> {
+    let theme = scheme.map(|scheme| if scheme == "dark" { Theme::Dark } else { Theme::Light });
+    window.set_theme(theme).map_err(|error| error.to_string())?;
+    let effects = effect(material).filter(|_| native::has_backdrop()).map(|effect| EffectsBuilder::new().effect(effect).build());
+    window.set_effects(effects).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+async fn fonts() -> Vec<String> {
+    native::fonts()
+}
+
+#[tauri::command]
+fn snap_layouts() {
+    native::snap_layouts();
+}
+
 fn background(theme: &str) -> Color {
     match theme {
-        "dark" => Color(0x14, 0x15, 0x1d, 0xff),
-        "sepia" => Color(0xf6, 0xee, 0xe0, 0xff),
-        _ => Color(0xfb, 0xfb, 0xfd, 0xff),
+        "dark" => Color(0x20, 0x20, 0x20, 0xff),
+        "sepia" => Color(0xe8, 0xdc, 0xc8, 0xff),
+        _ => Color(0xf3, 0xf3, 0xf3, 0xff),
     }
 }
 
@@ -180,7 +211,8 @@ fn main() {
         .plugin(tauri_plugin_opener::init())
         .manage(Start { warm, steps })
         .invoke_handler(tauri::generate_handler![
-            read_file, write_file, file_stamp, file_changed, import_image, save_image, list_folder, save_session, ready
+            read_file, write_file, file_stamp, file_changed, import_image, save_image, list_folder, save_session, ready,
+            backdrop, fonts, snap_layouts
         ])
         .setup(move |app| {
             if warm {
@@ -205,8 +237,13 @@ fn main() {
             let folder = std::env::current_dir().unwrap_or_default();
             let session = session_path(handle).ok().and_then(|path| core::load_session(&path));
             let theme = session.as_ref().map(|session| session.theme.clone()).unwrap_or_default();
+            // A first start has no session yet and gets the Windows look with Mica.
+            let material = session.as_ref().map_or("mica".to_owned(), |session| session.material.clone());
+            let see_through = effect(&material).filter(|_| native::has_backdrop());
             // Documents travel with the page, so they are on screen without waiting for messages.
             let boot = serde_json::json!({
+                "accent": native::accent(),
+                "material": native::has_backdrop(),
                 "disk": session.as_ref().map(|session| tabs_on_disk(handle, session)),
                 "previous": if session.is_none() { app.path().data_dir().ok().and_then(|data| core::old_settings(&data)) } else { None },
                 "session": session,
@@ -218,9 +255,17 @@ fn main() {
                 let screen = monitor.size().to_logical::<f64>(monitor.scale_factor());
                 ((screen.width - 60.0).min(1180.0), (screen.height - 120.0).min(800.0))
             });
-            WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
+            let mut window = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
                 .title("mark-dawn")
-                .background_color(background(&theme))
+                // The page draws the title bar; the shadow also gives the window its rounded corners.
+                .decorations(false)
+                .shadow(true)
+                .transparent(true);
+            window = match see_through {
+                Some(effect) => window.effects(EffectsBuilder::new().effect(effect).build()),
+                None => window.background_color(background(&theme)),
+            };
+            window
                 .inner_size(width, height)
                 .center()
                 .min_inner_size(420.0, 360.0)

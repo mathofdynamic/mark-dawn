@@ -48,5 +48,19 @@ export function desktop(): Platform {
     },
     setTitle: (title) => void getCurrentWindow().setTitle(title),
     fullscreen: (on) => getCurrentWindow().setFullscreen(on),
+    fonts: () => invoke('fonts'),
+    backdrop: (material, scheme) => invoke('backdrop', { material, scheme }),
+    window: {
+      minimize: () => void getCurrentWindow().minimize(),
+      maximize: () => void getCurrentWindow().toggleMaximize(),
+      close: () => void getCurrentWindow().close(),
+      snap: () => void invoke('snap_layouts'),
+      watch(change) {
+        const look = () => void getCurrentWindow().isMaximized().then(change, () => {})
+        look()
+        addEventListener('resize', look)
+        return () => removeEventListener('resize', look)
+      },
+    },
   }
 }

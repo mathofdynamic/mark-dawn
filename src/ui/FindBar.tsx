@@ -41,7 +41,7 @@ const paintPage = (ranges: Range[], current: number) => {
   CSS.highlights.set('hit-now', new Highlight(...(ranges[current] ? [ranges[current]] : [])))
 }
 
-export function FindBar() {
+export function FindBar({ closing }: { closing: boolean }) {
   const input = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState<Query>({ text: getSelection()?.toString().split('\n')[0].slice(0, 100) ?? '', matchCase: false })
   const [insert, setInsert] = useState('')
@@ -97,7 +97,7 @@ export function FindBar() {
     live.dispatch({ changes: spans.map(([from, to]) => ({ from, to, insert })), userEvent: 'input.replace' })
   }
   return (
-    <div class="find" role="search" onKeyDown={(e) => {
+    <div class={closing ? 'find closing' : 'find'} role="search" onKeyDown={(e) => {
       if (e.key === 'Escape') { e.preventDefault(); close() }
     }}>
       <div class="findrow">
