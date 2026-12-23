@@ -63,29 +63,9 @@ Var UpdatedInPlace
     ${EndIf}
     SetShellVarContext current
 
-    StrCpy $R4 ""
-    ; It lives in Program Files, so Windows asks for permission once.
-    ${If} ${FileExists} "$R0"
-      ClearErrors
-      ExecShellWait "runas" "$R0" "/S /allusers" SW_HIDE
-      ${If} ${Errors}
-        StrCpy $R4 1
-      ${EndIf}
-    ${EndIf}
-    ; The old uninstaller continues from a temporary copy; wait for it to finish.
-    StrCpy $R1 0
-    ${Do}
-      SetRegView 64
-      ReadRegStr $R2 HKLM "${OLD_KEY}" "UninstallString"
-      SetRegView lastused
-      ${If} $R2 == ""
-      ${OrIf} $R4 == 1
-      ${OrIf} $R1 >= 120
-        ${ExitDo}
-      ${EndIf}
-      Sleep 500
-      IntOp $R1 $R1 + 1
-    ${Loop}
+    ; It lives in Program Files, so Windows asks for permission once. The app does the removal itself,
+    ; because the uninstaller of 2.x leaves its entry in the list of installed apps.
+    ExecShellWait "runas" "$INSTDIR\mark-dawn.exe" "--remove-old"
 
     SetRegView 64
     ReadRegStr $R2 HKLM "${OLD_KEY}" "UninstallString"

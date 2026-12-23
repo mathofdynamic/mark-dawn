@@ -1,5 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[cfg(windows)]
+mod previous;
+
 use mark_dawn_core::{self as core, Entry, FileData, Session, Written};
 use std::{
     collections::HashMap,
@@ -146,6 +149,10 @@ fn background(theme: &str) -> Color {
 }
 
 fn main() {
+    #[cfg(windows)]
+    if std::env::args().any(|arg| arg == "--remove-old") {
+        std::process::exit(i32::from(previous::remove().is_err()));
+    }
     let steps = Mutex::new(Steps { main: now(), ..Steps::default() });
     // The installer runs the app once like this, unseen, so Windows prepares its browser engine
     // during installation instead of on the first real start.

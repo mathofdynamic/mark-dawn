@@ -25,7 +25,7 @@ Start-Sleep -Seconds 3
 Start-Process $setup.FullName -ArgumentList '/S' -Wait
 Assert ($running.HasExited) 'the open old version was closed first'
 Assert (-not (Test-Path $oldKey)) 'the old version is gone from the installed apps'
-Assert (-not (Test-Path $oldExe)) 'the old program is removed'
+Assert (-not (Test-Path (Split-Path $oldExe))) 'the old program and its folder are removed'
 Assert (Test-Path $newExe) 'the new version is installed'
 $entries = @(Get-ChildItem 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall', 'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall', 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' |
   Where-Object { $_.GetValue('DisplayName') -like 'mark-dawn*' })
@@ -68,4 +68,9 @@ Assert ($open) 'the updated app opens by itself'
 Assert ((Get-ItemProperty $newKey).DisplayVersion -eq $setup.Name.Split('_')[1]) 'the version number is updated'
 Assert (@(Get-ChildItem "$env:PUBLIC\Desktop", "$env:USERPROFILE\Desktop" -Filter 'mark-dawn*.lnk' -ErrorAction SilentlyContinue).Count -eq 1) 'still one desktop shortcut'
 $open | ForEach-Object { [void]$_.CloseMainWindow(); [void]$_.WaitForExit(10000) }
+
+# Someone who already removed 2.2.2 by hand still has its leftover entry; that is cleaned up too.
+[void](New-Item -Force $oldKey); Set-ItemProperty $oldKey UninstallString "`"$env:ProgramFiles\mark-dawn\uninstall.exe`" /allusers"; Set-ItemProperty $oldKey DisplayName 'mark-dawn'
+Start-Process $setup.FullName -ArgumentList '/S' -Wait
+Assert (-not (Test-Path $oldKey)) 'a leftover entry of 2.2.2 is cleaned up'
 "| Update from 2.2.2 and over 3.x | works |" | Set-Content update-result.txt
