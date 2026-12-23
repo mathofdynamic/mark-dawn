@@ -77,6 +77,12 @@ async function desktop(): Promise<Platform> {
     openExternal: (url) => (/^(https?|mailto):/i.test(url) ? opener.openUrl(url) : opener.revealItemInDir(url)),
     imageUrl: (src, doc) => (/^(https?:|data:)/i.test(src) ? src : convertFileSrc(resolvePath(src, doc))),
     onOpen(open, hover, image) {
+      // Windows can activate the window without giving the page the keyboard; shortcuts must work without a click.
+      const grab = async () => {
+        if (!document.hasFocus() && (await getCurrentWindow().isFocused())) await getCurrentWebview().setFocus()
+      }
+      void grab().catch(() => {})
+      void getCurrentWindow().onFocusChanged(({ payload }) => { if (payload) void grab().catch(() => {}) })
       listen<FileData[]>('open-files', (e) => e.payload.forEach(open))
       getCurrentWebview().onDragDropEvent(async ({ payload }) => {
         hover(payload.type === 'enter' || payload.type === 'over')

@@ -115,9 +115,15 @@ fn main() {
                 "session": session_path(handle).ok().and_then(|path| core::load_session(&path)),
                 "files": files_from(handle, std::env::args(), &folder),
             });
+            // On small screens the first window must still fit; later sizes are remembered.
+            let (width, height) = app.primary_monitor()?.map_or((1180.0, 800.0), |monitor| {
+                let screen = monitor.size().to_logical::<f64>(monitor.scale_factor());
+                ((screen.width - 60.0).min(1180.0), (screen.height - 120.0).min(800.0))
+            });
             WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
                 .title("mark-dawn")
-                .inner_size(1180.0, 800.0)
+                .inner_size(width, height)
+                .center()
                 .min_inner_size(420.0, 360.0)
                 .initialization_script(format!("window.__BOOT__ = {boot}"))
                 .build()?;

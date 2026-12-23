@@ -1,5 +1,5 @@
 {
   "identifier": "main",
   "windows": ["main"],
-  "permissions": ["core:default", "core:window:allow-set-title", "core:window:allow-set-fullscreen", "dialog:allow-open", "dialog:allow-save", "opener:allow-reveal-item-in-dir", "opener:allow-open-url"]
+  "permissions": ["core:default", "core:webview:allow-set-webview-focus", "core:window:allow-set-title", "core:window:allow-set-fullscreen", "dialog:allow-open", "dialog:allow-save", "opener:allow-reveal-item-in-dir", "opener:allow-open-url"]
 }

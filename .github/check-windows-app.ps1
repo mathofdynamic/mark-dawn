@@ -46,10 +46,40 @@ $note = Join-Path $samples 'mixed.md'
 Start-Sleep -Seconds 4
 Save-Screen 'refreshed'
 
+# Type and save with the keyboard only, then read the file back. Clicking is the fallback that tells us which part failed.
+Add-Type @'
+using System; using System.Runtime.InteropServices;
+public static class Native {
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, UIntPtr e);
+}
+'@
+function Try-Typing($word) {
+  [Windows.Forms.SendKeys]::SendWait('^e')
+  Start-Sleep -Seconds 3
+  [Windows.Forms.SendKeys]::SendWait($word)
+  Start-Sleep -Seconds 1
+  Save-Screen "edit-$word"
+  [Windows.Forms.SendKeys]::SendWait('^s')
+  Start-Sleep -Seconds 2
+  return [IO.File]::ReadAllText($note).Contains($word)
+}
+$app.Refresh()
 [void](New-Object -ComObject WScript.Shell).AppActivate($app.Id)
-[Windows.Forms.SendKeys]::SendWait('^e')
-Start-Sleep -Seconds 4
-Save-Screen 'edit'
+[void][Native]::SetForegroundWindow($app.MainWindowHandle)
+Start-Sleep -Seconds 1
+$front = [Native]::GetForegroundWindow() -eq $app.MainWindowHandle
+$typing = 'keyboard only'
+if (-not (Try-Typing 'typed')) {
+  $area = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+  [void][Native]::SetCursorPos($area.Width / 2, $area.Height / 2)
+  foreach ($flag in 2, 4) { [Native]::mouse_event($flag, 0, 0, 0, [UIntPtr]::Zero) }
+  Start-Sleep -Seconds 1
+  if (-not (Try-Typing 'clicked')) { throw "Typing and saving failed even after a click. In front: $front" }
+  $typing = "only after a click (in front: $front)"
+}
 
 # A second launch must reuse the open window.
 Start-Process $exe -ArgumentList "`"$samples\guide.md`""
@@ -65,6 +95,7 @@ $size = [math]::Round($setup.Length / 1MB, 1)
 | Installer size | $size MB |
 | Document open, first start | $($times[0]) ms |
 | Document open, next starts | $($times[1]) ms, $($times[2]) ms |
+| Typing and saving | $typing |
 | Second file opens in the same window | yes |
 "@ | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
 Stop-Process $app
